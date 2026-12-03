@@ -4,7 +4,7 @@ import type {
   ResearchInput,
   VerifiedEvidence,
 } from "@shared/research";
-import { invokeLLM, listLLMModels } from "../_core/llm";
+import { invokeLLM } from "../_core/llm";
 import {
   parseCandidates,
   PROMPT_VERSION,
@@ -21,33 +21,7 @@ import {
 } from "./source";
 import { ResearchUnavailableError } from "./budget";
 
-let catalogVerifiedUntil = 0;
-async function ensureSearchCapability() {
-  if (Date.now() < catalogVerifiedUntil) return;
-  try {
-    const catalog = await listLLMModels();
-    const model = catalog.data.find(item => item.id === RESEARCH_MODEL) as
-      | {
-          capabilities?: {
-            builtin_tools?: {
-              web_search?: { enabled?: boolean; type?: string };
-            };
-          };
-        }
-      | undefined;
-    if (
-      !model ||
-      model.capabilities?.builtin_tools?.web_search?.enabled !== true ||
-      model.capabilities.builtin_tools.web_search.type !== "web_search"
-    )
-      throw new Error("Required live search capability is absent");
-    catalogVerifiedUntil = Date.now() + 5 * 60_000;
-  } catch {
-    throw new ResearchUnavailableError(
-      "Live web-search capability could not be verified. Use a direct public source URL or retry later; no answer was invented."
-    );
-  }
-}
+import { ensureSearchCapability } from "./readiness";
 
 export async function searchCandidates(
   input: ResearchInput

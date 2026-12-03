@@ -1,5 +1,6 @@
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { setBrowserCsrfToken } from "@/lib/browser-csrf";
 import { TRPCClientError } from "@trpc/client";
 import { useCallback, useEffect, useMemo } from "react";
 
@@ -18,7 +19,7 @@ export function useAuth(options?: UseAuthOptions) {
 
   const meQuery = trpc.auth.me.useQuery(undefined, {
     retry: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
 
   const logoutMutation = trpc.auth.logout.useMutation({
@@ -46,6 +47,15 @@ export function useAuth(options?: UseAuthOptions) {
         sessionStorage.removeItem("manus-cookie");
       } catch {}
       utils.auth.me.setData(undefined, null);
+      setBrowserCsrfToken(null);
+      await Promise.all([
+        utils.planning.get.cancel(),
+        utils.auth.access.cancel(),
+      ]);
+      await Promise.all([
+        utils.planning.get.reset(),
+        utils.auth.access.reset(),
+      ]);
       await utils.auth.me.invalidate();
     }
   }, [logoutMutation, utils]);

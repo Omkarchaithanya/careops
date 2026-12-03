@@ -13,14 +13,22 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { startLogin } from "@/const";
 import type { ResearchAnswer } from "@shared/research";
-import type { WorkItem } from "../operations/operations-core";
+import type { PlanningAction } from "@shared/planning-contract";
+import type { WorkItem } from "@shared/planning";
+import { setBrowserCsrfToken } from "@/lib/browser-csrf";
 import type {
   ServicePack,
   WorkCreateIntent,
 } from "../operations/service-packs";
 import WorkspaceShell from "./WorkspaceShell";
-import ResearchComposer, { validateDraft } from "./ResearchComposer";
+import ResearchComposer, {
+  validateDraft,
+  type ResearchAccessState,
+  type ResearchReadinessState,
+} from "./ResearchComposer";
 import { AnswerView, ComparisonView, EmptyEvidence } from "./EvidenceView";
 import {
   emptyDraft,
@@ -57,6 +65,15 @@ const SetupPage = lazy(() =>
 export interface ResearchWorkspaceProps {
   page: WorkspacePage;
 }
+
+type PlanningAggregate = { revision: number; items: WorkItem[] };
+
+function isConflict(error: unknown): boolean {
+  return (
+    (error as { data?: { code?: string } } | null)?.data?.code === "CONFLICT" ||
+    (error instanceof Error && /conflict|stale revision/i.test(error.message))
+  );
+}
 function initialDensity(): "comfortable" | "compact" {
   try {
     return localStorage.getItem("careops-density") === "compact"
@@ -73,7 +90,6 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
   const [history, setHistory] = useState<ResearchAnswer[]>([]);
   const [current, setCurrent] = useState<ResearchAnswer | null>(null);
   const [selected, setSelected] = useState<ResearchAnswer | null>(null);
-  const [workItems, setWorkItems] = useState<WorkItem[]>([]);
   const [workIntent, setWorkIntent] = useState<WorkCreateIntent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -90,8 +106,40 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
     selected: ResearchAnswer | null;
   } | null>(null);
   const mutation = trpc.research.answer.useMutation();
+  const auth = useAuth();
+  const planningScope = auth.user?.id ? { scope: auth.user.id } : undefined;
+  const accessQuery = trpc.auth.access.useQuery(planningScope, {
+    retry: false,
+    refetchInterval: 5 * 60 * 1000,
+    refetchOnWindowFocus: true,
+  });
+  const readinessQuery = trpc.readiness.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+  const planningQuery = trpc.planning.get.useQuery(planningScope, {
+    enabled: Boolean(auth.isAuthenticated),
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+  const planningCommand = trpc.planning.command.useMutation();
+  const utils = trpc.useUtils();
   const inflight = useRef(false);
+  const planningInflight = useRef(false);
   const previousPage = useRef(page);
+
+  useEffect(() => {
+    const token =
+      auth.isAuthenticated && !accessQuery.error
+        ? (accessQuery.data?.csrfToken ?? null)
+        : null;
+    setBrowserCsrfToken(token);
+  }, [
+    auth.isAuthenticated,
+    auth.user?.id,
+    accessQuery.data?.csrfToken,
+    accessQuery.error,
+  ]);
 
   useEffect(() => {
     if (previousPage.current !== page) {
@@ -122,27 +170,150 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
     return () => window.clearInterval(id);
   }, [mutation.isPending, startedAt]);
 
+  const access = (
+    auth.isAuthenticated && !accessQuery.error
+      ? (accessQuery.data ?? null)
+      : null
+  ) as ResearchAccessState | null;
+  const readiness = (
+    !readinessQuery.error ? (readinessQuery.data ?? null) : null
+  ) as ResearchReadinessState | null;
+  const planning = (
+    auth.isAuthenticated &&
+    !auth.loading &&
+    !planningQuery.error &&
+    !planningQuery.isLoading
+      ? (planningQuery.data ?? null)
+      : null
+  ) as PlanningAggregate | null;
+
+  const planningCommandForPage = async (
+    action: PlanningAction
+  ): Promise<PlanningAggregate> => {
+    if (planningInflight.current) {
+      throw new Error("A planning update is already in progress.");
+    }
+    if (!planning) {
+      throw new Error(
+        "Planning is still loading. Retry when the queue is ready."
+      );
+    }
+    planningInflight.current = true;
+    try {
+      const latestAccess = await accessQuery.refetch();
+      if (
+        latestAccess.error ||
+        !latestAccess.data?.signedIn ||
+        !latestAccess.data.csrfToken
+      )
+        throw new Error(
+          "Planning access could not be refreshed. Sign in and retry; your draft is preserved."
+        );
+      setBrowserCsrfToken(latestAccess.data?.csrfToken ?? null);
+      const aggregate = (await planningCommand.mutateAsync({
+        scope: planningScope?.scope,
+        revision: planning.revision,
+        action,
+      })) as PlanningAggregate;
+      utils.planning.get.setData(planningScope, aggregate);
+      return aggregate;
+    } catch (cause) {
+      if (isConflict(cause)) {
+        await utils.planning.get.invalidate(planningScope);
+        throw new Error(
+          "This queue changed elsewhere. We refreshed it; review your draft and try again."
+        );
+      }
+      throw cause;
+    } finally {
+      planningInflight.current = false;
+      void utils.auth.access.invalidate();
+    }
+  };
+
   const submit = async () => {
     if (inflight.current) return;
-    const validation = validateDraft(draft);
-    if (validation) {
-      setError(validation);
-      return;
-    }
     inflight.current = true;
-    setError(null);
-    setStartedAt(new Date().toISOString());
-    setElapsed(0);
-    const input = {
-      question: draft.question.trim(),
-      country: draft.country,
-      industry: draft.industry ?? "healthcare",
-      sourceUrls:
-        draft.mode === "direct"
-          ? draft.sourceUrls.map(u => u.trim()).filter(Boolean)
-          : [],
-    };
     try {
+      const submittedDraft: ResearchDraft = {
+        ...draft,
+        sourceUrls: [...draft.sourceUrls],
+      };
+      const input = {
+        question: submittedDraft.question.trim(),
+        country: submittedDraft.country,
+        industry: submittedDraft.industry ?? "healthcare",
+        sourceUrls:
+          submittedDraft.mode === "direct"
+            ? submittedDraft.sourceUrls.map(u => u.trim()).filter(Boolean)
+            : [],
+      };
+      if (auth.loading || accessQuery.isLoading || readinessQuery.isLoading) {
+        setError(
+          "Access and readiness are still loading. Please try again shortly."
+        );
+        return;
+      }
+      let latestAccess: Awaited<ReturnType<typeof accessQuery.refetch>>;
+      try {
+        latestAccess = await accessQuery.refetch();
+      } catch (cause) {
+        setBrowserCsrfToken(null);
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Access could not be refreshed. Your draft is still here; retry when ready."
+        );
+        return;
+      }
+      if (latestAccess.error) {
+        setBrowserCsrfToken(null);
+        setError(
+          "Access could not be refreshed. Your draft is still here; retry when ready."
+        );
+        return;
+      }
+      setBrowserCsrfToken(latestAccess.data?.csrfToken ?? null);
+      const currentAccess = latestAccess.data;
+      if (!currentAccess?.signedIn) {
+        setError(
+          "Sign in with Manus to run research. No second login is required."
+        );
+        return;
+      }
+      if (!readiness || readiness.database.status !== "ready") {
+        setError(
+          `Research is unavailable because the database is not ready${
+            readiness?.database.message
+              ? `: ${readiness.database.message}`
+              : "."
+          }`
+        );
+        return;
+      }
+      if (submittedDraft.mode === "web" && !currentAccess.canSpend) {
+        setError(
+          "Web search requires an existing Manus owner/admin grant. Ask the owner to grant access; no first-user administrator is created."
+        );
+        return;
+      }
+      if (
+        submittedDraft.mode === "web" &&
+        readiness.search.status !== "ready"
+      ) {
+        setError(
+          readiness.search.message || "Web search is currently unavailable."
+        );
+        return;
+      }
+      const validation = validateDraft(submittedDraft);
+      if (validation) {
+        setError(validation);
+        return;
+      }
+      setError(null);
+      setStartedAt(new Date().toISOString());
+      setElapsed(0);
       const answer = await mutation.mutateAsync(input);
       setCurrent(answer);
       setSelected(answer);
@@ -165,6 +336,7 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
       });
     } finally {
       inflight.current = false;
+      void utils.auth.access.invalidate();
     }
   };
   const openAnswer = (answer: ResearchAnswer) => {
@@ -261,6 +433,8 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
       toggleDensity={() =>
         setDensity(v => (v === "comfortable" ? "compact" : "comfortable"))
       }
+      signedIn={auth.isAuthenticated}
+      onSignIn={startLogin}
     >
       {mutation.isPending && (
         <div className="pending-banner" role="status" aria-live="polite">
@@ -277,6 +451,19 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
               Return to research <ArrowRight size={15} />
             </Link>
           )}
+        </div>
+      )}
+      {readinessQuery.error && (
+        <div className="notice error" role="alert">
+          Readiness could not be checked, so research remains disabled. No
+          healthy status is assumed.
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => void readinessQuery.refetch()}
+          >
+            Retry readiness
+          </button>
         </div>
       )}
       {page !== "research" && error && (
@@ -331,7 +518,7 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
                 </Link>
                 <Link href="/work">
                   <BriefcaseBusiness size={15} />
-                  Planning queue <b>{workItems.length}</b>
+                  Planning queue <b>{planning?.items.length ?? 0}</b>
                   <ArrowRight size={15} />
                 </Link>
               </div>
@@ -346,6 +533,14 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
                     submit={submit}
                     pending={mutation.isPending}
                     error={error}
+                    access={access}
+                    readiness={readiness}
+                    authLoading={
+                      auth.loading ||
+                      accessQuery.isLoading ||
+                      readinessQuery.isLoading
+                    }
+                    onSignIn={startLogin}
                   />
                   {current ? (
                     <AnswerView
@@ -422,7 +617,8 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
                       Open session research <ArrowRight size={14} />
                     </Link>
                     <p>
-                      Memory only. Download important work before refreshing.
+                      Research answers stay in this browser session. Export
+                      important evidence before refreshing.
                     </p>
                   </section>
                   <div className="source-boundary">
@@ -469,8 +665,18 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
               fallback={<p role="status">Opening your planning queue…</p>}
             >
               <WorkPage
-                items={workItems}
-                setItems={setWorkItems}
+                key={auth.user?.id ?? "anonymous"}
+                aggregate={planning}
+                loading={planningQuery.isLoading || auth.loading}
+                error={
+                  planningQuery.error instanceof Error
+                    ? planningQuery.error.message
+                    : null
+                }
+                pending={planningCommand.isPending || planningInflight.current}
+                signedIn={auth.isAuthenticated}
+                onCommand={planningCommandForPage}
+                onRetry={() => void planningQuery.refetch()}
                 history={history}
                 createIntent={workIntent}
                 onIntentConsumed={() => setWorkIntent(null)}

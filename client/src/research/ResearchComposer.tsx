@@ -16,6 +16,20 @@ import type { ResearchCountry } from "@shared/research";
 import type { ResearchDraft } from "./workspace-types";
 import { INDUSTRIES, industryLabel, type IndustryId } from "@shared/industries";
 
+export type ResearchAccessState = {
+  signedIn: boolean;
+  canSpend: boolean;
+  csrfToken: string | null;
+};
+
+export type ResearchReadinessState = {
+  status: "ok" | "unavailable";
+  database: { status: "ready" | "unavailable"; message: string };
+  search: { status: "ready" | "unavailable"; message: string };
+  checkedAt: string;
+  operationsEnabled: false;
+};
+
 export const researchPrompts = [
   {
     title: "Company intelligence",
@@ -74,16 +88,30 @@ export default function ResearchComposer({
   submit,
   pending,
   error,
+  access,
+  readiness,
+  authLoading,
+  onSignIn,
 }: {
   draft: ResearchDraft;
   updateDraft: (draft: ResearchDraft) => void;
   submit: () => void;
   pending: boolean;
   error: string | null;
+  access: ResearchAccessState | null;
+  readiness: ResearchReadinessState | null;
+  authLoading: boolean;
+  onSignIn: () => void;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const patch = (value: Partial<ResearchDraft>) =>
     updateDraft({ ...draft, ...value });
+  const databaseReady = readiness?.database.status === "ready";
+  const webReady =
+    Boolean(access?.signedIn && access.canSpend) &&
+    databaseReady &&
+    readiness?.search.status === "ready";
+  const directReady = Boolean(access?.signedIn) && databaseReady;
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     submit();
@@ -101,7 +129,10 @@ export default function ResearchComposer({
           </span>
         </div>
         <form ref={form} onSubmit={onSubmit} noValidate>
-          <fieldset disabled={pending} className="composer-fields">
+          <fieldset
+            disabled={pending || authLoading}
+            className="composer-fields"
+          >
             <div
               className="mode-switch"
               role="group"
@@ -110,6 +141,7 @@ export default function ResearchComposer({
               <button
                 type="button"
                 aria-pressed={draft.mode === "web"}
+                disabled={!webReady}
                 onClick={() => patch({ mode: "web" })}
               >
                 <Globe2 size={16} /> Explore the web
@@ -117,6 +149,7 @@ export default function ResearchComposer({
               <button
                 type="button"
                 aria-pressed={draft.mode === "direct"}
+                disabled={!directReady}
                 onClick={() => patch({ mode: "direct" })}
               >
                 <Link2 size={16} /> Inspect sources
@@ -258,6 +291,43 @@ export default function ResearchComposer({
               </div>
             )}
           </fieldset>
+          {!access?.signedIn && !authLoading && (
+            <div className="notice access-gate" role="status">
+              <strong>Sign in with Manus to research.</strong> This workspace
+              uses the existing Manus session; it does not create a second
+              login.
+              <button type="button" className="text-button" onClick={onSignIn}>
+                Sign in with Manus <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
+          {access?.signedIn && !databaseReady && readiness && (
+            <div className="notice error" role="alert">
+              <strong>Research is temporarily unavailable.</strong>{" "}
+              {readiness.database.message || "The database is not ready."}
+            </div>
+          )}
+          {access?.signedIn &&
+            databaseReady &&
+            draft.mode === "web" &&
+            !access.canSpend && (
+              <div className="notice access-gate" role="status">
+                <strong>Web search needs an existing owner grant.</strong> Ask
+                the Manus workspace owner to grant paid-search access. No
+                first-user administrator is created. Direct-source inspection
+                remains available.
+              </div>
+            )}
+          {access?.signedIn &&
+            databaseReady &&
+            draft.mode === "web" &&
+            readiness?.search.status !== "ready" && (
+              <div className="notice error" role="alert">
+                <strong>Web search is unavailable.</strong>{" "}
+                {readiness?.search.message ||
+                  "The search service is not ready."}
+              </div>
+            )}
           <div id="query-error" aria-live="polite">
             {error && (
               <div className="notice error" role="alert">
@@ -275,7 +345,12 @@ export default function ResearchComposer({
             <button
               type="submit"
               className="primary-button"
-              disabled={pending || draft.question.trim().length < 10}
+              disabled={
+                pending ||
+                authLoading ||
+                draft.question.trim().length < 10 ||
+                (draft.mode === "web" ? !webReady : !directReady)
+              }
             >
               {pending ? (
                 <Loader2 size={17} className="spin" />

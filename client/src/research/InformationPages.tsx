@@ -113,10 +113,10 @@ export function PolicyPage() {
           <span className="eyeline">BOUNDED BY DESIGN</span>
           <h2>Know the limits before you search.</h2>
           <p>
-            AI search uses the owner’s monthly AI allowance, then paid Webdev
-            balance. A token limit is not a dollar-spend cap. Direct-source mode
-            has no model call; both modes share admission limits. Failed
-            attempts count. No automatic retry or recharge.
+            Web search requires a signed-in Manus user with an explicit existing
+            owner/admin spend grant. Direct-source mode requires sign-in and
+            readiness but no spend grant. Failed admitted attempts count toward
+            the configured limits; there is no automatic retry or recharge.
           </p>
         </div>
         <dl>
@@ -141,10 +141,10 @@ export function PolicyPage() {
         </dl>
         <p className="quiet-note">
           These are configured defaults, not live remaining balances. Proxied
-          visitors may share a connection limit. Questions, results, bookmarks
-          and planning tasks remain in memory; only theme/density preferences
-          may persist locally. Export important research and planning work
-          before refreshing.
+          visitors may share a connection limit. Research questions, returned
+          answers, bookmarks and comparison state remain in this browser
+          session. Planning tasks are stored in the authenticated planning
+          workspace; export them when you need an additional user-held copy.
         </p>
       </section>
     </div>
@@ -162,8 +162,9 @@ export function SetupPage() {
           <span>Set up access later.</span>
         </h1>
         <p>
-          You don’t need an account to use this research workspace. Your sign-in
-          setup is kept separate, just as requested.
+          Manus sign-in is required for live research and the planning workspace.
+          Existing OAuth remains the only sign-in flow; no second account is
+          created here.
         </p>
       </header>
       <section className="setup-hero">
@@ -202,14 +203,14 @@ export function SetupPage() {
         <div>
           <Globe2 size={21} />
           <h3>Public research</h3>
-          <p>Works without sign-in or an invented visitor identity.</p>
+          <p>Uses an existing Manus session; no visitor identity is invented.</p>
         </div>
         <div>
           <FileText size={21} />
           <h3>Blank by design</h3>
           <p>
-            Fill configuration privately later with actual authorized account
-            and workspace values.
+            The existing Manus OAuth connection supplies the authenticated owner
+            scope; no first-user administrator is promoted.
           </p>
         </div>
         <div>

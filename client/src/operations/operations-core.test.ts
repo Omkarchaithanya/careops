@@ -391,7 +391,7 @@ describe("operations planning core", () => {
     expect(exported.kind).toBe("careops-planning-export");
     expect(exported.exportedAt).toBe(laterNow);
     expect(exported.notice).toBe(
-      "Local non-sensitive planning only; not a verified production audit or backup."
+      "Non-sensitive planning copy; self-review is not independent approval. Not a certified audit or database backup."
     );
     expect(exported.items[0].events).toHaveLength(2);
     expect(exported.items[0].checks).toHaveLength(3);

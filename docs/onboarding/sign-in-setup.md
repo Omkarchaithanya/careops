@@ -4,10 +4,10 @@ This is a future operator checklist, separate from the live runtime. Sign-in ema
 
 ## Current boundary
 
-- Public business, regulatory, and company research does **not** require sign-in. It must continue to work without an account.
+- Browsing public playbooks does not require sign-in. Research requests and durable planning now require the existing Manus sign-in; paid web search additionally requires an explicit owner/admin grant. Ordinary sign-in is not allowance authorization, and the first/only user is never automatically promoted.
 - The existing real Manus OAuth flow remains unchanged. Do not replace it with email/password login, a dummy user, or a development bypass.
 - No user email, company, tenant, API credential, SMTP account, or other identity is supplied here. Use only values belonging to an actual authorized operator and an actual existing workspace.
-- US and India remain supported as separate, explicitly scoped workspace memberships. This is not permission to combine country data or invent either country's organization details.
+- Current planning is per-user and supports requested US/India scopes. Future operational memberships must remain explicitly scoped; this is not permission to combine country data or invent either country's organization details.
 - Legacy care APIs and the worker remain paused in the live-only build. Enabling them is a separate, reviewed milestone.
 
 ## Configure later, when a real workspace is ready

@@ -21,10 +21,14 @@ function isReadStatement(query: unknown): boolean {
   return typeof sql === "string" && /^\s*(select|show)\b/i.test(sql);
 }
 
+let _pool: ReturnType<typeof mysql.createPool> | null = null;
+
 function createDb(uri: string) {
   const pool = mysql.createPool({
     uri,
     connectionLimit: 10,
+    connectTimeout: 3000,
+    queueLimit: 20,
     // mysql2 closes idle connections only when maxIdle is below connectionLimit.
     maxIdle: 5,
     idleTimeout: IDLE_TIMEOUT_MS,
@@ -45,6 +49,7 @@ function createDb(uri: string) {
     Object.assign(pool, { [method]: runWithRetry });
   }
 
+  _pool = pool;
   return drizzle(pool);
 }
 
@@ -56,7 +61,7 @@ export async function getDb() {
     try {
       _db = createDb(process.env.DATABASE_URL);
     } catch (error) {
-      console.warn("[Database] Failed to connect:", error);
+      console.warn("[Database] Pool initialization failed");
       _db = null;
     }
   }
@@ -116,7 +121,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
       set: updateSet,
     });
   } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
+    console.error("[Database] User write failed");
     throw error;
   }
 }
@@ -134,3 +139,11 @@ export async function getUserByOpenId(openId: string) {
 }
 
 // TODO: add feature queries here as your schema grows.
+
+export async function probeResearchDatabase(): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  if (!_pool) throw new Error("Database unavailable");
+  await _pool.query({ sql: "SELECT 1", timeout: 2500 });
+  await _pool.query({ sql: "SELECT bucketId, attempts, leases FROM careops_research_budgets LIMIT 0", timeout: 2500 });
+}

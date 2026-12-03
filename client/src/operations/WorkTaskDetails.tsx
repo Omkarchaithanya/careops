@@ -11,21 +11,15 @@ import {
 } from "lucide-react";
 import type { ResearchAnswer } from "@shared/research";
 import { industryLabel } from "@shared/industries";
-import { AnswerView } from "../research/EvidenceView";
-import {
-  WORK_PRIORITIES,
-  WORK_STATUSES,
-  attachWorkEvidence,
-  recordWorkReview,
-  toggleWorkCheck,
-  transitionWorkItem,
-} from "./operations-core";
+import type { PlanningAction } from "@shared/planning-contract";
 import type {
-  WorkCheck,
   WorkItem,
   WorkPriority,
   WorkStatus,
-} from "./operations-core";
+  WorkCheck,
+} from "@shared/planning";
+import { AnswerView } from "../research/EvidenceView";
+import { WORK_PRIORITIES, WORK_STATUSES } from "./operations-core";
 
 export type WorkDetailDraft = Pick<
   WorkItem,
@@ -43,10 +37,10 @@ export type WorkTaskDetailsProps = {
   eligibleAnswers: ResearchAnswer[];
   allChecksDone: boolean;
   isLocked: boolean;
-  onAction: (action: () => WorkItem) => boolean;
+  onAction: (action: PlanningAction) => Promise<boolean>;
   onSaveDetails: (event: FormEvent<HTMLFormElement>) => void;
   onSubmitReview: (event: FormEvent<HTMLFormElement>) => void;
-  nowIso: () => string;
+  pending: boolean;
 };
 
 function formatWhen(value: string | null) {
@@ -82,7 +76,7 @@ export function WorkTaskDetails({
   onAction,
   onSaveDetails,
   onSubmitReview,
-  nowIso,
+  pending,
 }: WorkTaskDetailsProps) {
   const latestReviewEvent = [...selectedItem.events]
     .reverse()
@@ -100,8 +94,8 @@ export function WorkTaskDetails({
           </span>
           <h2>{selectedItem.title}</h2>
         </div>
-        <span className="detail-id" title="Memory-only task identifier">
-          Local task
+        <span className="detail-id" title="Server-backed task identifier">
+          Server task
         </span>
       </div>
       {isLocked && (
@@ -119,10 +113,13 @@ export function WorkTaskDetails({
           <button
             type="button"
             className="secondary-button"
+            disabled={pending}
             onClick={() =>
-              onAction(() =>
-                transitionWorkItem(selectedItem, "in-progress", nowIso())
-              )
+              void onAction({
+                type: "transition",
+                id: selectedItem.id,
+                status: "in-progress",
+              })
             }
           >
             <RotateCcw size={15} /> Reopen task
@@ -133,10 +130,13 @@ export function WorkTaskDetails({
               <button
                 type="button"
                 className="secondary-button"
+                disabled={pending}
                 onClick={() =>
-                  onAction(() =>
-                    transitionWorkItem(selectedItem, "queued", nowIso())
-                  )
+                  void onAction({
+                    type: "transition",
+                    id: selectedItem.id,
+                    status: "queued",
+                  })
                 }
               >
                 Move to queued
@@ -146,10 +146,13 @@ export function WorkTaskDetails({
               <button
                 type="button"
                 className="secondary-button"
+                disabled={pending}
                 onClick={() =>
-                  onAction(() =>
-                    transitionWorkItem(selectedItem, "in-progress", nowIso())
-                  )
+                  void onAction({
+                    type: "transition",
+                    id: selectedItem.id,
+                    status: "in-progress",
+                  })
                 }
               >
                 Return to work
@@ -159,10 +162,13 @@ export function WorkTaskDetails({
               <button
                 type="button"
                 className="secondary-button"
+                disabled={pending}
                 onClick={() =>
-                  onAction(() =>
-                    transitionWorkItem(selectedItem, "in-progress", nowIso())
-                  )
+                  void onAction({
+                    type: "transition",
+                    id: selectedItem.id,
+                    status: "in-progress",
+                  })
                 }
               >
                 Start work
@@ -172,10 +178,13 @@ export function WorkTaskDetails({
               <button
                 type="button"
                 className="secondary-button"
+                disabled={pending}
                 onClick={() =>
-                  onAction(() =>
-                    transitionWorkItem(selectedItem, "in-review", nowIso())
-                  )
+                  void onAction({
+                    type: "transition",
+                    id: selectedItem.id,
+                    status: "in-review",
+                  })
                 }
               >
                 Send to review
@@ -185,11 +194,15 @@ export function WorkTaskDetails({
               <button
                 type="button"
                 className="primary-button"
-                disabled={!allChecksDone || !selectedItem.reviewNote.trim()}
+                disabled={
+                  pending || !allChecksDone || !selectedItem.reviewNote.trim()
+                }
                 onClick={() =>
-                  onAction(() =>
-                    transitionWorkItem(selectedItem, "done", nowIso())
-                  )
+                  void onAction({
+                    type: "transition",
+                    id: selectedItem.id,
+                    status: "done",
+                  })
                 }
               >
                 <Check size={15} /> Complete task
@@ -324,12 +337,14 @@ export function WorkTaskDetails({
               >
                 <input
                   type="checkbox"
-                  disabled={isLocked}
+                  disabled={isLocked || pending}
                   checked={check.done}
                   onChange={() =>
-                    onAction(() =>
-                      toggleWorkCheck(selectedItem, check.id, nowIso())
-                    )
+                    void onAction({
+                      type: "check",
+                      id: selectedItem.id,
+                      checkId: check.id,
+                    })
                   }
                 />
                 <span>{check.label}</span>
@@ -382,7 +397,8 @@ export function WorkTaskDetails({
         ) : (
           <p className="muted">
             Move the task to in-review to record a self-review note. This is not
-            authenticated approval.
+            independent approval, authenticated approval, or segregation of
+            duties.
           </p>
         )}
       </section>
@@ -438,10 +454,13 @@ export function WorkTaskDetails({
                   type="button"
                   className="answer-option"
                   key={answer.id}
+                  disabled={pending}
                   onClick={() =>
-                    onAction(() =>
-                      attachWorkEvidence(selectedItem, answer, nowIso())
-                    )
+                    void onAction({
+                      type: "attach",
+                      id: selectedItem.id,
+                      answerId: answer.id,
+                    })
                   }
                 >
                   <span>
@@ -466,6 +485,13 @@ export function WorkTaskDetails({
         )}
         {selectedItem.linkedAnswers.map(answer => (
           <div className="attached-evidence" key={answer.id}>
+            {(answer as ResearchAnswer & { snapshotProvenance?: string })
+              .snapshotProvenance === "historical-import-unverified" && (
+              <div className="notice error" role="status">
+                Historical import: this snapshot was not freshly verified and
+                must not be treated as current evidence.
+              </div>
+            )}
             <AnswerView answer={answer} />
           </div>
         ))}
@@ -478,8 +504,8 @@ export function WorkTaskDetails({
           </div>
         </div>
         <p className="detail-copy">
-          This is a browser-memory activity view, not a tamper-evident audit
-          log.
+          Persisted task activity is an activity view, not a tamper-evident audit
+          log. Owner labels remain unverified.
         </p>
         <ol className="event-list">
           {[...selectedItem.events].reverse().map((event, index) => (

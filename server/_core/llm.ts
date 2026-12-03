@@ -472,7 +472,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
       MAX_PROVIDER_ERROR_BYTES
     );
     throw new Error(
-      `LLM invoke failed: ${response.status} ${response.statusText} – ${errorText}`
+      `LLM invoke failed: ${response.status} ${response.statusText}`
     );
   }
 
@@ -491,15 +491,15 @@ export type ModelsResponse = {
   data: ModelInfo[];
 };
 
-export async function listLLMModels(): Promise<ModelsResponse> {
+export async function listLLMModels(options: { timeoutMs?: number; maxRetries?: number } = {}): Promise<ModelsResponse> {
   assertApiKey();
 
   const url = `${platformApiBase()}/v1/models`;
 
   const response = await fetchWithBackoff(url, {
     headers: { authorization: `Bearer ${ENV.forgeApiKey}` },
-    signal: AbortSignal.timeout(10_000),
-  });
+    signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
+  }, options.maxRetries ?? 0);
 
   if (!response.ok) {
     const errorText = await readBoundedProviderBody(
@@ -507,7 +507,7 @@ export async function listLLMModels(): Promise<ModelsResponse> {
       MAX_PROVIDER_ERROR_BYTES
     );
     throw new Error(
-      `List LLM models failed: ${response.status} ${response.statusText} – ${errorText}`
+      `List LLM models failed: ${response.status} ${response.statusText}`
     );
   }
 

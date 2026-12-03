@@ -52,7 +52,7 @@ const sections = [
     label: "Source policy",
     icon: BookOpenText,
   },
-  { page: "setup", href: "/setup", label: "Sign-in later", icon: ShieldCheck },
+  { page: "setup", href: "/setup", label: "Sign-in & setup", icon: ShieldCheck },
 ] as const;
 
 export default function WorkspaceShell({
@@ -64,6 +64,8 @@ export default function WorkspaceShell({
   onNew,
   density,
   toggleDensity,
+  signedIn,
+  onSignIn,
   children,
 }: {
   page: WorkspacePage;
@@ -74,6 +76,8 @@ export default function WorkspaceShell({
   onNew: () => void;
   density: "comfortable" | "compact";
   toggleDensity: () => void;
+  signedIn: boolean;
+  onSignIn: () => void;
   children: ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -206,7 +210,7 @@ export default function WorkspaceShell({
                     Workspace navigation
                   </Dialog.Title>
                   <Dialog.Description className="sr-only">
-                    Navigate the public research and local planning workspace.
+                    Navigate public-source research and authenticated durable planning.
                   </Dialog.Description>
                   <Dialog.Close asChild>
                     <button
@@ -252,7 +256,17 @@ export default function WorkspaceShell({
             >
               {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
             </button>
-            <span className="header-access">Public access</span>
+            {signedIn ? (
+              <span className="header-access">Manus account connected</span>
+            ) : (
+              <button
+                type="button"
+                className="secondary-button header-sign-in"
+                onClick={onSignIn}
+              >
+                Sign in with Manus
+              </button>
+            )}
           </div>
         </header>
         <main id="main-content" className="desk-main" tabIndex={-1}>

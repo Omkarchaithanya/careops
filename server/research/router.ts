@@ -3,6 +3,8 @@ import { z } from "zod";
 import { INDUSTRY_IDS } from "@shared/industries";
 import { hasObviousAccountIdentifier } from "@shared/input-boundaries";
 import { publicProcedure, router } from "../_core/trpc";
+import { requireBrowserMutation, requireSpendPermission } from "../_core/browserGuard";
+import { saveResearchReceipt } from "../planning/store";
 import { answerResearch } from "./service";
 import {
   releaseResearch,
@@ -70,18 +72,17 @@ export const researchRouter = router({
   answer: publicProcedure
     .input(researchInputSchema)
     .mutation(async ({ ctx, input }) => {
-      // Cross-site browser calls may spend the owner's budget; embedded Preview's own calls are same-origin.
-      if (ctx.req.headers["sec-fetch-site"] === "cross-site")
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Cross-site research requests are not allowed",
-        });
+      requireBrowserMutation(ctx);
+      if (input.sourceUrls.length === 0) requireSpendPermission(ctx);
       let lease: Awaited<ReturnType<typeof reserveResearch>> | undefined;
       try {
         lease = await reserveResearch(
-          ctx.req.socket.remoteAddress ?? "unknown-connection"
+          `manus-user:${ctx.user!.id}:${ctx.user!.openId}`
         );
-        return await answerResearch(input);
+        const answer = await answerResearch(input);
+        if (answer.status === "verified-excerpts" && answer.evidence.length > 0)
+          await saveResearchReceipt(ctx.user!.id, answer);
+        return answer;
       } catch (error) {
         if (error instanceof ResearchLimitError)
           throw new TRPCError({

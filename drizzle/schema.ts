@@ -1,4 +1,6 @@
 import { int, json, mysqlEnum, mysqlTable, text, timestamp, varchar, uniqueIndex, index } from "drizzle-orm/mysql-core";
+import type { WorkItem } from "@shared/planning";
+import type { ResearchAnswer } from "@shared/research";
 
 /** Core OAuth-backed user table. */
 export const users = mysqlTable("users", {
@@ -79,3 +81,21 @@ export const researchBudgets = mysqlTable("careops_research_budgets", {
   leases: json("leases").$type<Array<{ id: string; expiresAt: number }>>().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+/** One bounded planning aggregate per authenticated Manus user. */
+export const planningWorkspaces = mysqlTable("planning_workspaces", {
+  userId: int("userId").primaryKey(),
+  revision: int("revision").notNull().default(0),
+  items: json("items").$type<WorkItem[]>().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+/** Verified research snapshots available for user-scoped planning attachments. */
+export const researchReceipts = mysqlTable("research_receipts", {
+  id: varchar("id", { length: 96 }).primaryKey(),
+  userId: int("userId").notNull(),
+  answer: json("answer").$type<ResearchAnswer>().notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  userCreatedIndex: index("research_receipts_user_created_idx").on(table.userId, table.createdAt),
+}));

@@ -1,4 +1,4 @@
-import { act, createElement, useState } from "react";
+import { act, createElement, useRef, useState } from "react";
 import type { Root } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import {
@@ -11,7 +11,16 @@ import {
   vi,
 } from "vitest";
 import type { ResearchAnswer } from "../../../shared/research";
-import type { WorkItem } from "./operations-core";
+import {
+  attachWorkEvidence,
+  createWorkItem,
+  recordWorkReview,
+  toggleWorkCheck,
+  transitionWorkItem,
+  updateWorkItem,
+} from "./operations-core";
+import type { WorkItem } from "../../../shared/planning";
+import type { PlanningAction } from "../../../shared/planning-contract";
 import { SERVICE_PACKS, type WorkCreateIntent } from "./service-packs";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -61,17 +70,91 @@ afterEach(() => {
 function Harness({
   intent = null,
   history = [],
+  signedIn = true,
+  loading = false,
+  error = null,
 }: {
   intent?: WorkCreateIntent | null;
   history?: ResearchAnswer[];
+  signedIn?: boolean;
+  loading?: boolean;
+  error?: string | null;
 }) {
-  const [items, setItems] = useState<WorkItem[]>([]);
+  const [aggregate, setAggregate] = useState<{
+    revision: number;
+    items: WorkItem[];
+  }>({
+    revision: 0,
+    items: [],
+  });
+  const aggregateRef = useRef(aggregate);
   const [createIntent, setIntent] = useState(intent);
-  observedItems = items;
+  observedItems = aggregate.items;
   replaceIntent = setIntent;
+  const onCommand = async (action: PlanningAction) => {
+    const current = aggregateRef.current;
+    let items = current.items;
+    if (action.type === "create") {
+      items = [
+        ...items,
+        createWorkItem(
+          action.input,
+          `user-task-${++nextId}`,
+          "2026-12-03T03:00:00.000Z"
+        ),
+      ];
+    } else if (action.type === "update") {
+      const item = items.find(candidate => candidate.id === action.id)!;
+      items = items.map(candidate =>
+        candidate.id === action.id
+          ? updateWorkItem(item, action.patch, "2026-12-03T03:01:00.000Z")
+          : candidate
+      );
+    } else if (action.type === "transition") {
+      const item = items.find(candidate => candidate.id === action.id)!;
+      items = items.map(candidate =>
+        candidate.id === action.id
+          ? transitionWorkItem(item, action.status, "2026-12-03T03:02:00.000Z")
+          : candidate
+      );
+    } else if (action.type === "check") {
+      const item = items.find(candidate => candidate.id === action.id)!;
+      items = items.map(candidate =>
+        candidate.id === action.id
+          ? toggleWorkCheck(item, action.checkId, "2026-12-03T03:03:00.000Z")
+          : candidate
+      );
+    } else if (action.type === "review") {
+      const item = items.find(candidate => candidate.id === action.id)!;
+      items = items.map(candidate =>
+        candidate.id === action.id
+          ? recordWorkReview(item, action.note, "2026-12-03T03:04:00.000Z")
+          : candidate
+      );
+    } else if (action.type === "attach") {
+      const item = items.find(candidate => candidate.id === action.id)!;
+      const answer = history.find(
+        candidate => candidate.id === action.answerId
+      )!;
+      items = items.map(candidate =>
+        candidate.id === action.id
+          ? attachWorkEvidence(item, answer, "2026-12-03T03:05:00.000Z")
+          : candidate
+      );
+    }
+    const next = { revision: current.revision + 1, items };
+    aggregateRef.current = next;
+    setAggregate(next);
+    return next;
+  };
   return createElement(WorkPage, {
-    items,
-    setItems,
+    aggregate,
+    loading,
+    error,
+    pending: false,
+    signedIn,
+    onCommand,
+    onRetry: vi.fn(),
     history,
     packs: SERVICE_PACKS,
     createIntent,
@@ -156,7 +239,28 @@ const verified: ResearchAnswer = {
 };
 
 describe("planning queue component", () => {
-  it("starts empty, with actual zero counts and a memory-only warning", async () => {
+  it.each([
+    ["logout", { signedIn: false }],
+    ["loading", { loading: true }],
+    ["read failure", { error: "Durable planning storage is unavailable." }],
+  ] as const)(
+    "hides cached private tasks and disables export during %s",
+    async (_state, props) => {
+      await mount();
+      await createTask();
+      expect(button("Export JSON").disabled).toBe(false);
+      await mount(props);
+      expect(document.querySelectorAll(".work-row")).toHaveLength(0);
+      expect(document.querySelector(".detail-form")).toBeNull();
+      expect(document.body.textContent).not.toContain(
+        "Review public intake process guidance"
+      );
+      expect(button("Export JSON").disabled).toBe(true);
+      expect(button("New planning task").disabled).toBe(true);
+    }
+  );
+
+  it("starts empty, with actual zero counts and a durable-queue warning", async () => {
     await mount();
     expect(observedItems).toEqual([]);
     expect(document.querySelectorAll(".work-row")).toHaveLength(0);
@@ -165,7 +269,9 @@ describe("planning queue component", () => {
         node => node.textContent
       )
     ).toEqual(["0", "0", "0", "0", "0"]);
-    expect(document.body.textContent).toContain("Tasks disappear on refresh");
+    expect(document.body.textContent).toContain(
+      "stored for your authenticated owner scope"
+    );
     expect(button("Export JSON").disabled).toBe(true);
   });
 

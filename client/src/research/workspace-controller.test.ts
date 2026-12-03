@@ -12,7 +12,7 @@ import {
   vi,
 } from "vitest";
 import type { ResearchAnswer, ResearchInput } from "../../../shared/research";
-import { createWorkItem, type WorkItem } from "../operations/operations-core";
+import { createWorkItem, type WorkItem } from "../../../shared/planning";
 import {
   SERVICE_PACKS,
   type ServicePack,
@@ -29,9 +29,37 @@ interface Deferred {
   reject: (error: unknown) => void;
 }
 
+interface AccessSnapshot {
+  signedIn: boolean;
+  canSpend: boolean;
+  csrfToken: string;
+}
+
+interface AccessResult {
+  data: AccessSnapshot;
+  error?: Error;
+}
+
+interface AccessDeferred {
+  resolve: (result: AccessResult) => void;
+  reject: (error: unknown) => void;
+}
+
 const harness = {
+  principalId: 1 as number | null,
+  planningLoading: false,
+  planningError: null as Error | null,
+  planningScopes: [] as Array<{ scope: number } | undefined>,
+  planningByPrincipal: new Map<
+    number,
+    { revision: number; items: WorkItem[] }
+  >(),
   calls: [] as ResearchInput[],
   deferreds: [] as Deferred[],
+  accessRefetchDeferred: false,
+  accessRefetches: [] as AccessDeferred[],
+  accessRefetchResults: [] as Array<AccessResult | Error>,
+  planningCalls: [] as unknown[],
   composer: null as null | {
     draft: ResearchDraft;
     updateDraft: (draft: ResearchDraft) => void;
@@ -52,10 +80,8 @@ const harness = {
     onPlan: (pack: ServicePack) => void;
   },
   work: null as null | {
-    items: WorkItem[];
-    setItems: (
-      update: WorkItem[] | ((items: WorkItem[]) => WorkItem[])
-    ) => void;
+    aggregate: { revision: number; items: WorkItem[] } | null;
+    onCommand: (action: unknown) => Promise<unknown>;
     createIntent: WorkCreateIntent | null;
     onIntentConsumed: () => void;
   },
@@ -73,8 +99,88 @@ function useHarnessMutation() {
   return { isPending, mutateAsync };
 }
 
+vi.mock("@/_core/hooks/useAuth", () => ({
+  useAuth: () => ({
+    user: harness.principalId === null ? null : { id: harness.principalId },
+    loading: false,
+    error: null,
+    isAuthenticated: harness.principalId !== null,
+    refresh: vi.fn(),
+    logout: vi.fn(),
+  }),
+}));
 vi.mock("@/lib/trpc", () => ({
-  trpc: { research: { answer: { useMutation: useHarnessMutation } } },
+  trpc: {
+    research: { answer: { useMutation: useHarnessMutation } },
+    auth: {
+      access: {
+        useQuery: () => ({
+          data: { signedIn: true, canSpend: true, csrfToken: "test-csrf" },
+          isLoading: false,
+          refetch: () => {
+            if (harness.accessRefetchDeferred) {
+              return new Promise<AccessResult>((resolve, reject) => {
+                harness.accessRefetches.push({ resolve, reject });
+              });
+            }
+            const next = harness.accessRefetchResults.shift();
+            if (next instanceof Error) return Promise.reject(next);
+            return Promise.resolve(
+              next ?? {
+                data: {
+                  signedIn: true,
+                  canSpend: true,
+                  csrfToken: "test-csrf",
+                },
+              }
+            );
+          },
+        }),
+      },
+    },
+    readiness: {
+      useQuery: () => ({
+        data: {
+          status: "ok",
+          database: { status: "ready", message: "" },
+          search: { status: "ready", message: "" },
+          checkedAt: "2026-12-03T03:00:00.000Z",
+          operationsEnabled: false,
+        },
+        isLoading: false,
+      }),
+    },
+    planning: {
+      get: {
+        useQuery: (scope: { scope: number } | undefined) => {
+          harness.planningScopes.push(scope);
+          return {
+            data: scope
+              ? (harness.planningByPrincipal.get(scope.scope) ?? {
+                  revision: 0,
+                  items: [],
+                })
+              : undefined,
+            isLoading: harness.planningLoading,
+            error: harness.planningError,
+          };
+        },
+      },
+      command: {
+        useMutation: () => ({
+          isPending: false,
+          mutateAsync: async (input: unknown) => {
+            harness.planningCalls.push(input);
+            return { revision: 1, items: [] };
+          },
+        }),
+      },
+    },
+    useUtils: () => ({
+      auth: { access: { invalidate: vi.fn() } },
+      planning: { get: { setData: vi.fn(), invalidate: vi.fn() } },
+    }),
+  },
 }));
 vi.mock("./WorkspaceShell", () => ({
   default: (props: typeof harness.shell & { children?: unknown }) => {
@@ -159,8 +265,17 @@ beforeEach(() => {
   vi.stubGlobal("document", dom.window.document);
   vi.stubGlobal("navigator", dom.window.navigator);
   vi.stubGlobal("localStorage", dom.window.localStorage);
+  harness.principalId = 1;
+  harness.planningLoading = false;
+  harness.planningError = null;
+  harness.planningScopes.length = 0;
+  harness.planningByPrincipal.clear();
   harness.calls.length = 0;
   harness.deferreds.length = 0;
+  harness.accessRefetchDeferred = false;
+  harness.accessRefetches.length = 0;
+  harness.accessRefetchResults.length = 0;
+  harness.planningCalls.length = 0;
   harness.composer = null;
   harness.shell = null;
   harness.answer = null;
@@ -199,6 +314,44 @@ function validDraft(overrides: Partial<ResearchDraft> = {}): ResearchDraft {
 }
 
 describe("ResearchWorkspace controller", () => {
+  it("partitions planning reads by principal and immediately hides rows after logout", async () => {
+    const item = createWorkItem(
+      {
+        title: "Review public owner-one workflow",
+        industry: "healthcare",
+        market: "US",
+        service: "Public planning",
+        ownerLabel: "",
+        priority: "normal",
+        dueAt: null,
+        notes: "",
+        checkLabels: ["Check scope"],
+      },
+      "owner-one-only",
+      "2026-12-03T03:00:00.000Z"
+    );
+    harness.planningByPrincipal.set(1, { revision: 1, items: [item] });
+    await renderPage("work");
+    expect(harness.work?.aggregate?.items).toEqual([item]);
+    expect(harness.planningScopes.at(-1)).toEqual({ scope: 1 });
+    harness.principalId = 2;
+    harness.planningLoading = true;
+    await renderPage("work");
+    expect(harness.planningScopes.at(-1)).toEqual({ scope: 2 });
+    expect(harness.work?.aggregate).toBeNull();
+    // An old response only populates its original principal's cache partition.
+    harness.planningByPrincipal.set(1, { revision: 2, items: [item] });
+    harness.planningLoading = false;
+    await renderPage("work");
+    expect(harness.work?.aggregate?.items).toEqual([]);
+    harness.planningError = new Error("Storage read failed");
+    await renderPage("work");
+    expect(harness.work?.aggregate).toBeNull();
+    harness.principalId = null;
+    await renderPage("work");
+    expect(harness.work?.aggregate).toBeNull();
+  });
+
   it("preserves the controlled draft across research, sources, and research pages", async () => {
     await renderPage("research");
     const draft = validDraft({
@@ -214,6 +367,21 @@ describe("ResearchWorkspace controller", () => {
     expect(harness.composer?.draft).toEqual(draft);
     expect(harness.composer?.draft.question).toBe(draft.question);
     expect(harness.composer?.draft.sourceUrls).toEqual(draft.sourceUrls);
+  });
+
+  it("rejects an errored access result even when the query retains old signed-in data", async () => {
+    await renderPage("research");
+    await updateDraft(validDraft());
+    harness.accessRefetchResults.push({
+      data: { signedIn: true, canSpend: true, csrfToken: "stale-token" },
+      error: new Error("Access query failed"),
+    });
+    await act(async () => {
+      await harness.composer!.submit();
+    });
+    expect(harness.calls).toHaveLength(0);
+    expect(harness.composer?.error).toMatch(/Access could not be refreshed/);
+    expect(harness.composer?.draft.question).toBe(validDraft().question);
   });
 
   it("deduplicates submits, keeps pending while navigating, and stores the actual answer", async () => {
@@ -250,6 +418,75 @@ describe("ResearchWorkspace controller", () => {
 
     await renderPage("research");
     expect(harness.answer).toEqual(answer);
+  });
+
+  it("guards duplicate submits while access refresh is deferred and snapshots the submitted intent", async () => {
+    await renderPage("research");
+    await updateDraft(validDraft({ country: "US" }));
+    harness.accessRefetchDeferred = true;
+    const submit = harness.composer!.submit;
+
+    await act(async () => {
+      void submit();
+      void submit();
+      await Promise.resolve();
+    });
+    expect(harness.accessRefetches).toHaveLength(1);
+    expect(harness.calls).toHaveLength(0);
+
+    await updateDraft(validDraft({ country: "IN" }));
+    harness.accessRefetches[0].resolve({
+      data: { signedIn: true, canSpend: true, csrfToken: "fresh-csrf" },
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(harness.calls).toHaveLength(1);
+    expect(harness.calls[0]).toMatchObject({
+      question: answer.question,
+      country: "US",
+    });
+  });
+
+  it("releases the submit guard after access is denied", async () => {
+    await renderPage("research");
+    await updateDraft(validDraft());
+    harness.accessRefetchResults.push({
+      data: { signedIn: false, canSpend: false, csrfToken: "" },
+    });
+
+    await act(async () => {
+      void harness.composer!.submit();
+      await Promise.resolve();
+    });
+    expect(harness.calls).toHaveLength(0);
+    expect(harness.composer?.error).toContain("Sign in with Manus");
+
+    await act(async () => {
+      void harness.composer!.submit();
+      await Promise.resolve();
+    });
+    expect(harness.calls).toHaveLength(1);
+  });
+
+  it("releases the submit guard after access refresh fails", async () => {
+    await renderPage("research");
+    await updateDraft(validDraft());
+    harness.accessRefetchResults.push(new Error("access unavailable"));
+
+    await act(async () => {
+      void harness.composer!.submit();
+      await Promise.resolve();
+    });
+    expect(harness.calls).toHaveLength(0);
+    expect(harness.composer?.error).toBe("access unavailable");
+
+    await act(async () => {
+      void harness.composer!.submit();
+      await Promise.resolve();
+    });
+    expect(harness.calls).toHaveLength(1);
   });
 
   it("preserves the draft on failure and never retries automatically", async () => {
@@ -316,6 +553,7 @@ describe("ResearchWorkspace controller", () => {
     expect(harness.composer?.draft).toEqual(draft);
     await act(async () => {
       void harness.composer!.submit();
+      await Promise.resolve();
       harness.deferreds[0].resolve({
         ...answer,
         industry: "commerce",
@@ -349,7 +587,7 @@ describe("ResearchWorkspace controller", () => {
     await act(async () => harness.playbooks!.onPlan(pack));
     expect(harness.navigate).toHaveBeenLastCalledWith("/work");
     await renderPage("work");
-    expect(harness.work?.items).toEqual([]);
+    expect(harness.work?.aggregate?.items).toEqual([]);
     expect(harness.work?.createIntent).toEqual({
       industry: pack.industry,
       service: pack.service,
@@ -378,12 +616,31 @@ describe("ResearchWorkspace controller", () => {
       "2026-12-03T03:00:00.000Z"
     );
     await renderPage("work");
-    await act(async () => harness.work!.setItems(items => [...items, item]));
+    await act(async () =>
+      harness.work!.onCommand({
+        type: "create",
+        input: {
+          title: item.title,
+          industry: item.industry,
+          market: item.market,
+          service: item.service,
+          ownerLabel: item.ownerLabel,
+          priority: item.priority,
+          dueAt: item.dueAt,
+          notes: item.notes,
+          checkLabels: item.checks.map(check => check.label),
+        },
+      })
+    );
     await renderPage("sources");
     await renderPage("research");
     await renderPage("industries");
     await renderPage("work");
-    expect(harness.work?.items).toEqual([item]);
+    expect(harness.planningCalls).toHaveLength(1);
+    expect(harness.planningCalls[0]).toMatchObject({
+      revision: 0,
+      action: { type: "create", input: { title: item.title } },
+    });
     expect(localStorage.getItem("careops-work")).toBeNull();
     expect(localStorage.getItem("careops-planning")).toBeNull();
     expect(harness.calls).toHaveLength(0);
@@ -394,6 +651,7 @@ describe("ResearchWorkspace controller", () => {
     await updateDraft(validDraft());
     await act(async () => {
       void harness.composer!.submit();
+      await Promise.resolve();
       harness.deferreds[0].resolve(answer);
       await Promise.resolve();
     });

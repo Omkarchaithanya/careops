@@ -40,7 +40,7 @@ export function checkBudget(
     );
   if (callerAttempts >= CALLER_HOURLY_LIMIT)
     throw new ResearchLimitError(
-      "This connection's hourly research limit has been reached. Retry next UTC hour."
+      "This signed-in user's hourly research limit has been reached. Retry next UTC hour."
     );
   if (active.length >= CONCURRENT_LIMIT)
     throw new ResearchLimitError(

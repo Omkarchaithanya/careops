@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Dispatch, FormEvent, SetStateAction } from "react";
+import type { FormEvent } from "react";
 import {
   CircleAlert,
   Download,
@@ -9,29 +9,27 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Upload,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { ResearchAnswer } from "@shared/research";
 import { INDUSTRIES, industryLabel } from "@shared/industries";
 import type { IndustryId } from "@shared/industries";
-import { downloadData } from "../research/EvidenceView";
-import {
-  WORK_PRIORITIES,
-  WORK_STATUSES,
-  createWorkItem,
-  filterWorkItems,
-  recordWorkReview,
-  transitionWorkItem,
-  updateWorkItem,
-  workAsJson,
-  workCounts,
-} from "./operations-core";
+import type { PlanningAction } from "@shared/planning-contract";
 import type {
   WorkItem,
   WorkItemInput,
   WorkPriority,
   WorkStatus,
+} from "@shared/planning";
+import { downloadData } from "../research/EvidenceView";
+import {
+  WORK_PRIORITIES,
+  WORK_STATUSES,
+  filterWorkItems,
+  workAsJson,
+  workCounts,
 } from "./operations-core";
 import { WorkCreateForm } from "./WorkCreateForm";
 import type { WorkCreateDraft } from "./WorkCreateForm";
@@ -41,8 +39,15 @@ import type { ServicePack } from "./service-packs";
 import "./work.css";
 
 type WorkPageProps = {
-  items: WorkItem[];
-  setItems: Dispatch<SetStateAction<WorkItem[]>>;
+  aggregate: { revision: number; items: WorkItem[] } | null;
+  loading: boolean;
+  error: string | null;
+  pending: boolean;
+  signedIn: boolean;
+  onCommand: (
+    action: PlanningAction
+  ) => Promise<{ revision: number; items: WorkItem[] }>;
+  onRetry: () => void;
   history: ResearchAnswer[];
   packs: ServicePack[];
   createIntent: {
@@ -108,7 +113,11 @@ function priorityLabel(id: WorkPriority) {
 }
 
 function isVerified(answer: ResearchAnswer) {
-  return answer.status === "verified-excerpts" && answer.evidence.length > 0;
+  return (
+    answer.status === "verified-excerpts" &&
+    answer.evidence.length > 0 &&
+    answer.snapshotProvenance !== "historical-import-unverified"
+  );
 }
 
 function isDue(item: WorkItem, clock: string) {
@@ -120,8 +129,13 @@ function isDue(item: WorkItem, clock: string) {
 }
 
 export default function WorkPage({
-  items,
-  setItems,
+  aggregate: serverAggregate,
+  loading,
+  error: queryError,
+  pending,
+  signedIn,
+  onCommand,
+  onRetry,
   history,
   packs,
   createIntent,
@@ -140,7 +154,12 @@ export default function WorkPage({
   const [error, setError] = useState("");
   const [clock, setClock] = useState(() => nowIso());
   const titleRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
   const createCommitRef = useRef(false);
+  const commandInFlightRef = useRef(false);
+  const aggregate =
+    signedIn && !loading && !queryError ? serverAggregate : null;
+  const items = aggregate?.items ?? [];
 
   const selectedItem = useMemo(
     () => items.find(item => item.id === selectedId) ?? null,
@@ -226,21 +245,23 @@ export default function WorkPage({
     setError(message);
     toast.error(message);
   };
-  const replaceItem = (next: WorkItem) => {
-    setItems(current =>
-      current.map(item => (item.id === next.id ? next : item))
-    );
-  };
-  const runItemAction = (action: () => WorkItem) => {
-    if (!selectedItem) return false;
+  const dispatchCommand = async (action: PlanningAction): Promise<boolean> => {
+    if (pending || commandInFlightRef.current) return false;
+    commandInFlightRef.current = true;
     try {
       setError("");
-      replaceItem(action());
+      await onCommand(action);
       return true;
     } catch (cause) {
       showError(cause, "That work item could not be updated.");
       return false;
+    } finally {
+      commandInFlightRef.current = false;
     }
+  };
+  const runItemAction = async (action: PlanningAction): Promise<boolean> => {
+    if (!selectedItem) return false;
+    return dispatchCommand(action);
   };
   const openCreate = () => {
     createCommitRef.current = false;
@@ -266,12 +287,21 @@ export default function WorkPage({
       checkLabels: nextPack?.checks ?? [],
     }));
   };
-  const submitCreate = (event: FormEvent<HTMLFormElement>) => {
+  const submitCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (createCommitRef.current) return;
+    if (createCommitRef.current || pending || commandInFlightRef.current)
+      return;
+    if (!signedIn) {
+      setError("Sign in with Manus before creating a planning task.");
+      return;
+    }
+    if (!aggregate) {
+      setError("The planning queue is still loading. Retry when it is ready.");
+      return;
+    }
     if (items.length >= 40) {
       setError(
-        "This tab holds at most 40 tasks. Export the queue before refreshing to start a new session; completed tasks still count."
+        "This durable queue holds at most 40 tasks, including completed tasks. Refreshing does not reset it."
       );
       return;
     }
@@ -284,45 +314,50 @@ export default function WorkPage({
         notes: draft.notes.trim(),
         dueAt: draft.dueAt ? new Date(draft.dueAt).toISOString() : null,
       };
-      const item = createWorkItem(input, crypto.randomUUID(), nowIso());
       createCommitRef.current = true;
-      setItems(current => [...current, item]);
-      setSelectedId(item.id);
+      const next = await onCommand({ type: "create", input });
+      const created = [...next.items]
+        .reverse()
+        .find(item => item.title === input.title);
+      setSelectedId(created?.id ?? null);
       setCreateOpen(false);
       setDraft(emptyDraft(packs));
       toast.success("Planning task created");
     } catch (cause) {
       showError(cause, "Check the task details and try again.");
+    } finally {
+      createCommitRef.current = false;
     }
   };
-  const saveDetails = (event: FormEvent<HTMLFormElement>) => {
+  const saveDetails = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedItem || !detailDraft || isLocked) return;
-    runItemAction(() =>
-      updateWorkItem(
-        selectedItem,
-        {
-          title: detailDraft.title.trim(),
-          ownerLabel: detailDraft.ownerLabel.trim(),
-          priority: detailDraft.priority,
-          dueAt: detailDraft.dueAt
-            ? new Date(detailDraft.dueAt).toISOString()
-            : null,
-          notes: detailDraft.notes.trim(),
-        },
-        nowIso()
-      )
-    );
+    await runItemAction({
+      type: "update",
+      id: selectedItem.id,
+      patch: {
+        title: detailDraft.title.trim(),
+        ownerLabel: detailDraft.ownerLabel.trim(),
+        priority: detailDraft.priority,
+        dueAt: detailDraft.dueAt
+          ? new Date(detailDraft.dueAt).toISOString()
+          : null,
+        notes: detailDraft.notes.trim(),
+      },
+    });
   };
-  const submitReview = (event: FormEvent<HTMLFormElement>) => {
+  const submitReview = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedItem || selectedItem.status !== "in-review") return;
-    const saved = runItemAction(() =>
-      recordWorkReview(selectedItem, reviewDraft.trim(), nowIso())
-    );
+    const saved = await runItemAction({
+      type: "review",
+      id: selectedItem.id,
+      note: reviewDraft.trim(),
+    });
     if (saved) setReviewDraft("");
   };
   const exportAll = () => {
+    if (!signedIn || !aggregate || pending) return;
     try {
       downloadData(
         workAsJson(items, nowIso()),
@@ -333,8 +368,39 @@ export default function WorkPage({
       showError(cause, "The work export could not be prepared.");
     }
   };
+  const importFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      showError(
+        new Error("Choose a version 1 JSON export no larger than 2 MiB."),
+        "The import file is too large."
+      );
+      return;
+    }
+    if (
+      file.type &&
+      !["application/json", "text/json", "text/plain"].includes(file.type) &&
+      !file.name.toLowerCase().endsWith(".json")
+    ) {
+      showError(
+        new Error("Choose a JSON or text export file."),
+        "Unsupported import file type."
+      );
+      return;
+    }
+    try {
+      const json = await file.text();
+      const imported = await dispatchCommand({ type: "import", json });
+      if (imported) toast.success("Planning export imported");
+    } catch (cause) {
+      showError(cause, "The planning export could not be imported.");
+    }
+  };
   const resetFilters = () =>
     setFilters({ query: "", industry: "ALL", status: "ALL" });
+  const displayedError = error || queryError;
 
   return (
     <div className="work-page">
@@ -356,15 +422,30 @@ export default function WorkPage({
             type="button"
             className="secondary-button work-button"
             onClick={exportAll}
-            disabled={!items.length}
+            disabled={!signedIn || !aggregate || !items.length || pending}
           >
             <Download size={16} aria-hidden="true" /> Export JSON
+          </button>
+          <input
+            ref={importRef}
+            type="file"
+            accept="application/json,text/json,text/plain,.json"
+            hidden
+            onChange={importFile}
+          />
+          <button
+            type="button"
+            className="secondary-button work-button"
+            onClick={() => importRef.current?.click()}
+            disabled={!signedIn || !aggregate || pending}
+          >
+            <Upload size={16} aria-hidden="true" /> Import JSON
           </button>
           <button
             type="button"
             className="primary-button work-button"
             onClick={openCreate}
-            disabled={items.length >= 40}
+            disabled={!signedIn || !aggregate || items.length >= 40 || pending}
           >
             <Plus size={17} aria-hidden="true" /> New planning task
           </button>
@@ -374,15 +455,31 @@ export default function WorkPage({
       <div className="work-memory-note" role="note">
         <ShieldCheck size={17} aria-hidden="true" />
         <span>
-          <strong>Memory only.</strong> Tasks disappear on refresh. Owners are
-          labels, not verified users; due dates are your targets, not
-          contractual SLAs.
+          <strong>Signed-in planning workspace.</strong> Tasks are stored for
+          your authenticated owner scope. Owners are labels, not verified users;
+          due dates are your targets, not contractual SLAs.
         </span>
       </div>
-      {error && (
+      {!signedIn && (
+        <div className="work-error" role="status">
+          <CircleAlert size={17} aria-hidden="true" />
+          <span>Sign in with Manus to load and change the planning queue.</span>
+        </div>
+      )}
+      {signedIn && loading && (
+        <div className="work-memory-note" role="status" aria-live="polite">
+          Loading your planning queue. No local fallback is being shown.
+        </div>
+      )}
+      {signedIn && displayedError && (
         <div className="work-error" role="alert">
           <CircleAlert size={17} aria-hidden="true" />
-          <span>{error}</span>
+          <span>{displayedError}</span>
+          {queryError && (
+            <button type="button" className="text-button" onClick={onRetry}>
+              Retry
+            </button>
+          )}
           <button
             type="button"
             className="icon-button"
@@ -412,7 +509,7 @@ export default function WorkPage({
         ))}
       </section>
 
-      {createOpen && (
+      {createOpen && signedIn && aggregate && (
         <WorkCreateForm
           draft={draft}
           setDraft={setDraft}
@@ -505,9 +602,32 @@ export default function WorkPage({
                 {visibleItems.length === 1 ? "" : "s"}
               </h2>
             </div>
-            <span className="muted">{items.length} total in memory</span>
+            <span className="muted">{items.length} stored tasks</span>
           </div>
-          {items.length === 0 ? (
+          {!aggregate ? (
+            <div className="work-empty">
+              <ListChecks size={28} aria-hidden="true" />
+              <h3>
+                {signedIn
+                  ? "Planning queue unavailable"
+                  : "Sign in to view planning"}
+              </h3>
+              <p>
+                {signedIn
+                  ? "The server has not returned an aggregate yet. Retry instead of using a memory-only queue."
+                  : "Your planning records are scoped to an authenticated Manus session."}
+              </p>
+              {signedIn && (
+                <button
+                  type="button"
+                  className="secondary-button work-button"
+                  onClick={onRetry}
+                >
+                  Retry queue
+                </button>
+              )}
+            </div>
+          ) : items.length === 0 ? (
             <div className="work-empty">
               <ListChecks size={28} aria-hidden="true" />
               <h3>No planning tasks yet</h3>
@@ -611,7 +731,7 @@ export default function WorkPage({
               onAction={runItemAction}
               onSaveDetails={saveDetails}
               onSubmitReview={submitReview}
-              nowIso={nowIso}
+              pending={pending}
             />
           )}
         </aside>

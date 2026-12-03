@@ -1,6 +1,9 @@
 import type { IndustryId } from "./industries";
 
 export type ResearchCountry = "BOTH" | "US" | "IN";
+export type SnapshotProvenance =
+  | "server-verified"
+  | "historical-import-unverified";
 
 export interface ResearchInput {
   question: string;
@@ -42,6 +45,8 @@ export interface ResearchAnswer {
   rejectedSources: SourceRejection[];
   warnings: string[];
   message: string;
+  /** Set only when an answer is retained as a planning snapshot. */
+  snapshotProvenance?: SnapshotProvenance;
 }
 
 /** Compatibility default for requested scope, never a source classification. */
