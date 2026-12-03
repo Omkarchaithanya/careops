@@ -1,9 +1,12 @@
+import type { IndustryId } from "./industries";
+
 export type ResearchCountry = "BOTH" | "US" | "IN";
 
 export interface ResearchInput {
   question: string;
   country: ResearchCountry;
   sourceUrls: string[];
+  industry?: IndustryId;
 }
 
 export interface VerifiedEvidence {
@@ -28,6 +31,7 @@ export interface ResearchAnswer {
   id: string;
   question: string;
   country: ResearchCountry;
+  industry?: IndustryId;
   status: "verified-excerpts" | "no-verified-answer";
   mode: "live-search" | "direct-source";
   searchedAt: string;
@@ -38,4 +42,11 @@ export interface ResearchAnswer {
   rejectedSources: SourceRejection[];
   warnings: string[];
   message: string;
+}
+
+/** Compatibility default for requested scope, never a source classification. */
+export function researchAnswerForExport(
+  answer: ResearchAnswer
+): ResearchAnswer & { industry: IndustryId } {
+  return { ...answer, industry: answer.industry ?? "healthcare" };
 }

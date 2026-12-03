@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { researchAnswerForExport } from "../../../shared/research";
 import type {
   ResearchAnswer,
   VerifiedEvidence,
@@ -49,9 +50,11 @@ function answer(overrides: Partial<ResearchAnswer> = {}): ResearchAnswer {
 }
 
 describe("workspace utilities", () => {
-  it("resolves all four workspace routes and their trailing-slash deep links", () => {
+  it("resolves all six workspace routes and their trailing-slash deep links", () => {
     for (const [path, page] of [
       ["/", "research"],
+      ["/industries", "industries"],
+      ["/work", "work"],
       ["/history", "history"],
       ["/sources", "sources"],
       ["/setup", "setup"],
@@ -112,6 +115,8 @@ describe("workspace utilities", () => {
     expect(markdown).toContain(
       "Requested scope: US + India (source jurisdiction not verified)"
     );
+    expect(markdown).toContain("Requested industry: Healthcare");
+    expect(markdown).toContain("source classification not verified");
     expect(markdown).toContain(
       "[https://example.test/source/(exact) path](https://example.test/source/%28exact%29%20path)"
     );
@@ -188,6 +193,39 @@ describe("workspace utilities", () => {
         savedIds: ["both", "us"],
       }).map(item => item.id)
     ).toEqual(["us", "both"]);
+  });
+
+  it("filters requested industries while treating older answers as healthcare", () => {
+    const history = [
+      answer({ id: "legacy" }),
+      answer({ id: "finance", industry: "finance" }),
+    ];
+    expect(researchAnswerForExport(history[0])).toEqual({
+      ...history[0],
+      industry: "healthcare",
+    });
+    expect(history[0].industry).toBeUndefined();
+    expect(researchAnswerForExport(history[1])).toEqual(history[1]);
+    const filters = {
+      query: "",
+      scope: "ALL" as const,
+      status: "ALL" as const,
+      savedOnly: false,
+      savedIds: [],
+    };
+    expect(
+      filterHistory(history, { ...filters, industry: "healthcare" }).map(
+        record => record.id
+      )
+    ).toEqual(["legacy"]);
+    expect(
+      filterHistory(history, { ...filters, industry: "finance" }).map(
+        record => record.id
+      )
+    ).toEqual(["finance"]);
+    expect(answerAsMarkdown(history[1])).toContain(
+      "Requested industry: Finance"
+    );
   });
 
   it("toggles comparison without duplicates and never replaces a full selection", () => {

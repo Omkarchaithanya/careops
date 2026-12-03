@@ -1,1 +1,10 @@
-{"routes":[{"path":"/","title":"Live research"},{"path":"/sources","title":"Source policy"},{"path":"/history","title":"This session"},{"path":"/setup","title":"Sign-in later"}]}
+{
+  "routes": [
+    { "path": "/", "title": "Live research" },
+    { "path": "/industries", "title": "Service playbooks" },
+    { "path": "/work", "title": "Planning queue" },
+    { "path": "/sources", "title": "Source policy" },
+    { "path": "/history", "title": "This session" },
+    { "path": "/setup", "title": "Sign-in later" }
+  ]
+}

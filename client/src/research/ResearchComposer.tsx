@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { ResearchCountry } from "@shared/research";
 import type { ResearchDraft } from "./workspace-types";
+import { INDUSTRIES, industryLabel, type IndustryId } from "@shared/industries";
 
 export const researchPrompts = [
   {
@@ -129,7 +130,7 @@ export default function ResearchComposer({
               name="question"
               value={draft.question}
               onChange={e => patch({ question: e.target.value })}
-              placeholder="Ask about a company, a regulation, or a better healthcare workflow…"
+              placeholder="Ask about a company, a public policy, or a better BPO workflow…"
               minLength={10}
               maxLength={600}
               aria-describedby="question-help query-error"
@@ -142,12 +143,28 @@ export default function ResearchComposer({
             />
             <div className="question-meta">
               <span id="question-help">
-                Public business questions only. Never include patient
-                information.
+                Public business questions only. No patient, customer,
+                financial-account or private client information.
               </span>
               <span>{draft.question.length}/600</span>
             </div>
             <div className="composer-options">
+              <label className="industry-field" htmlFor="research-industry">
+                <span>Requested industry</span>
+                <select
+                  id="research-industry"
+                  value={draft.industry ?? "healthcare"}
+                  onChange={e =>
+                    patch({ industry: e.target.value as IndustryId })
+                  }
+                >
+                  {INDUSTRIES.map(industry => (
+                    <option key={industry.id} value={industry.id}>
+                      {industry.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <fieldset className="scope-field">
                 <legend>Requested market</legend>
                 <div className="scope-switch">
@@ -294,7 +311,20 @@ export default function ResearchComposer({
               key={title}
               disabled={pending}
               onClick={() => {
-                patch({ question, mode: "web" });
+                const sector = industryLabel(draft.industry);
+                const sectorQuestion =
+                  title === "Company intelligence"
+                    ? `How do official ${sector} BPO providers describe their services for US and India clients?`
+                    : title === "Regulatory landscape"
+                      ? `What official public guidance should be reviewed when designing ${sector} outsourcing processes in the US and India?`
+                      : `What do official public sources say about quality review, exception handling and human escalation in ${sector} BPO workflows?`;
+                patch({
+                  question:
+                    draft.industry && draft.industry !== "healthcare"
+                      ? sectorQuestion
+                      : question,
+                  mode: "web",
+                });
                 document.getElementById("research-question")?.focus();
               }}
             >

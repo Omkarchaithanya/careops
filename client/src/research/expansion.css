@@ -1,0 +1,113 @@
+.workspace-ribbon {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 23px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 15px 0;
+  margin: -8px 0 27px;
+  font-size: 12px;
+}
+.workspace-ribbon > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  color: var(--muted-foreground);
+}
+.workspace-ribbon > span svg {
+  color: var(--primary);
+}
+.workspace-ribbon strong {
+  font-weight: 500;
+}
+.workspace-ribbon > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--primary);
+  min-height: 32px;
+  font-weight: 500;
+}
+.workspace-ribbon b {
+  min-width: 22px;
+  padding: 1px 5px;
+  text-align: center;
+  background: var(--sage);
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.industry-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 175px;
+  flex: 1;
+}
+.industry-field > span {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.industry-field select {
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.composer-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 20px;
+}
+.scope-field {
+  flex: 1 1 auto;
+}
+.filter-bar {
+  flex-wrap: wrap;
+}
+.research-app :is(.industry-field select, .workspace-ribbon a):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+@media (max-height: 900px) and (min-width: 801px) {
+  .desk-sidebar .sidebar-source-note {
+    display: none;
+  }
+  .desk-sidebar .sidebar-bottom {
+    padding-top: 15px;
+  }
+  .desk-sidebar .sidebar-collection {
+    padding-top: 15px;
+  }
+  .desk-sidebar .workspace-identity {
+    margin-top: 12px;
+  }
+  .desk-sidebar .new-research {
+    margin-bottom: 22px;
+  }
+  .desk-sidebar .desk-brand {
+    margin-bottom: 26px;
+  }
+}
+@media (max-width: 700px) {
+  .workspace-ribbon > span {
+    width: 100%;
+  }
+  .workspace-ribbon > a {
+    min-height: 44px;
+  }
+  .industry-field {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .scope-field {
+    width: 100%;
+  }
+}

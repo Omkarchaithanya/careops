@@ -75,6 +75,12 @@ export function PolicyPage() {
             markets. Source matching is not a guarantee of truth, completeness,
             currentness or legal applicability.
           </p>
+          <p>
+            Requested industry is research context, not a verified
+            classification of every source. Service playbooks are authored
+            planning recommendations informed by manually checked references—not
+            live answer cards or verified SOPs.
+          </p>
         </section>
         <section>
           <h2>
@@ -82,14 +88,23 @@ export function PolicyPage() {
           </h2>
           <p>
             Do not enter patient names, medical-record identifiers, personal
-            details, clinical records, credentials or private URLs. Common
-            identifier checks are not a comprehensive PHI classifier.
+            details, clinical records, bank/account details, customer
+            conversations, credentials or private URLs. Common identifier checks
+            are not comprehensive sensitive-data prevention.
           </p>
           <p>
             Public HTTPS HTML/plain text only. Protected portals, PDF-only
             circulars, scans, paywalls, blocked and script-only pages are not
             supported. No patient processing, clinical or coverage decisions,
             claim submissions or production healthcare connectors are active.
+          </p>
+          <p>
+            The planning queue contains only non-sensitive tasks you explicitly
+            create in tab memory. Self-recorded reviews and owner labels are not
+            authenticated approvals or identities. Local events are not a
+            tamper-evident audit log; supplied deadlines are planning targets,
+            not contracted SLAs. No payments, refunds, external messages or
+            production integrations are active.
           </p>
         </section>
       </div>
@@ -126,9 +141,10 @@ export function PolicyPage() {
         </dl>
         <p className="quiet-note">
           These are configured defaults, not live remaining balances. Proxied
-          visitors may share a connection limit. Questions, results and
-          bookmarks remain in memory; only theme/density preferences may persist
-          locally. Download important research before refreshing.
+          visitors may share a connection limit. Questions, results, bookmarks
+          and planning tasks remain in memory; only theme/density preferences
+          may persist locally. Export important research and planning work
+          before refreshing.
         </p>
       </section>
     </div>

@@ -4,6 +4,7 @@ import type {
   VerifiedEvidence,
 } from "@shared/research";
 import type { WorkspacePage } from "./workspace-types";
+import { industryLabel, type IndustryId } from "@shared/industries";
 
 const UNKNOWN_SOURCE_DATE = "Unknown (not established by this extractor)";
 const MAX_EXPORT_FILE_NAME_LENGTH = 80;
@@ -14,6 +15,7 @@ type HistoryFilters = {
   status: "ALL" | ResearchAnswer["status"];
   savedOnly: boolean;
   savedIds: string[];
+  industry?: "ALL" | IndustryId;
 };
 
 export function workspacePageForPath(pathname: string): WorkspacePage | null {
@@ -27,6 +29,10 @@ export function workspacePageForPath(pathname: string): WorkspacePage | null {
       return "history";
     case "/setup":
       return "setup";
+    case "/industries":
+      return "industries";
+    case "/work":
+      return "work";
     default:
       return null;
   }
@@ -107,6 +113,7 @@ export function answerAsMarkdown(answer: ResearchAnswer): string {
     "",
     `- Answer ID: ${escapeMarkdown(answer.id)}`,
     `- Status: ${escapeMarkdown(answer.status)}`,
+    `- Requested industry: ${escapeMarkdown(industryLabel(answer.industry))} (source classification not verified)`,
     `- Requested scope: ${escapeMarkdown(scopeLabel(answer.country))} (source jurisdiction not verified)`,
     `- Mode: ${escapeMarkdown(answer.mode)}`,
     `- Searched at: ${escapeMarkdown(answer.searchedAt)}`,
@@ -162,6 +169,7 @@ export function answerAsMarkdown(answer: ResearchAnswer): string {
 function answerSearchText(answer: ResearchAnswer): string {
   return [
     answer.question,
+    industryLabel(answer.industry),
     ...answer.evidence.flatMap(evidence => [
       evidence.title,
       evidence.domain,
@@ -186,7 +194,17 @@ export function filterHistory(
     const matchesStatus =
       filters.status === "ALL" || answer.status === filters.status;
     const matchesSaved = !filters.savedOnly || savedIds.has(answer.id);
-    return matchesQuery && matchesScope && matchesStatus && matchesSaved;
+    const matchesIndustry =
+      !filters.industry ||
+      filters.industry === "ALL" ||
+      (answer.industry ?? "healthcare") === filters.industry;
+    return (
+      matchesQuery &&
+      matchesScope &&
+      matchesStatus &&
+      matchesSaved &&
+      matchesIndustry
+    );
   });
 }
 

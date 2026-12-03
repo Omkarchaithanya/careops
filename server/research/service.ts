@@ -81,6 +81,7 @@ export function evidenceWarnings(evidence: VerifiedEvidence[]): string[] {
   const warnings = [
     "Source verification confirms where the text came from, not that the publisher is correct or that a rule applies to your case. Review source dates and scope.",
     "Country is your requested research scope, not an independently verified jurisdiction for each source. A both-market request does not establish evidence coverage for both markets; never apply a US rule to India or vice versa without checking applicability.",
+    "Industry is your requested research scope, not an independently verified classification of each source.",
   ];
   if (evidence.some(item => !item.sourceDate))
     warnings.push(
@@ -112,6 +113,7 @@ export async function assembleEvidence(
     id: randomUUID(),
     question: input.question,
     country: input.country,
+    industry: input.industry ?? "healthcare",
     status: "no-verified-answer",
     mode,
     searchedAt,

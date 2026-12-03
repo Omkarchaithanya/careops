@@ -11,7 +11,13 @@ import {
   it,
   vi,
 } from "vitest";
-import type { ResearchAnswer, ResearchInput } from "@shared/research";
+import type { ResearchAnswer, ResearchInput } from "../../../shared/research";
+import { createWorkItem, type WorkItem } from "../operations/operations-core";
+import {
+  SERVICE_PACKS,
+  type ServicePack,
+  type WorkCreateIntent,
+} from "../operations/service-packs";
 import {
   emptyDraft,
   type ResearchDraft,
@@ -40,6 +46,19 @@ const harness = {
     onNew: () => void;
   },
   answer: null as ResearchAnswer | null,
+  navigate: vi.fn(),
+  playbooks: null as null | {
+    onResearch: (pack: ServicePack) => void;
+    onPlan: (pack: ServicePack) => void;
+  },
+  work: null as null | {
+    items: WorkItem[];
+    setItems: (
+      update: WorkItem[] | ((items: WorkItem[]) => WorkItem[])
+    ) => void;
+    createIntent: WorkCreateIntent | null;
+    onIntentConsumed: () => void;
+  },
 };
 
 function useHarnessMutation() {
@@ -83,12 +102,22 @@ vi.mock("./EvidenceView", () => ({
   ComparisonView: () => null,
 }));
 vi.mock("./SessionPage", () => ({ default: () => null }));
+vi.mock("../operations/OperationsRoutes", () => ({
+  ServicePlaybooksPage: (props: NonNullable<typeof harness.playbooks>) => {
+    harness.playbooks = props;
+    return null;
+  },
+  WorkQueuePage: (props: NonNullable<typeof harness.work>) => {
+    harness.work = props;
+    return null;
+  },
+}));
 vi.mock("./InformationPages", () => ({
   PolicyPage: () => null,
   SetupPage: () => null,
 }));
 vi.mock("wouter", () => ({
-  useLocation: () => ["/", vi.fn()],
+  useLocation: () => ["/", harness.navigate],
   Link: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("sonner", () => ({
@@ -135,6 +164,9 @@ beforeEach(() => {
   harness.composer = null;
   harness.shell = null;
   harness.answer = null;
+  harness.playbooks = null;
+  harness.work = null;
+  harness.navigate.mockClear();
   root = createRoot(dom.window.document.getElementById("root")!);
 });
 
@@ -198,6 +230,7 @@ describe("ResearchWorkspace controller", () => {
     expect(harness.calls[0]).toEqual({
       question: answer.question,
       country: "US",
+      industry: "healthcare",
       sourceUrls: [],
     });
 
@@ -271,6 +304,89 @@ describe("ResearchWorkspace controller", () => {
     expect(harness.composer?.draft).toEqual(emptyDraft());
     expect(harness.answer).toBeNull();
     expect(harness.calls).toHaveLength(1);
+  });
+
+  it("forwards the chosen industry and preserves its draft through the new routes", async () => {
+    await renderPage("research");
+    const draft = validDraft({ industry: "commerce", country: "IN" });
+    await updateDraft(draft);
+    await renderPage("industries");
+    await renderPage("work");
+    await renderPage("research");
+    expect(harness.composer?.draft).toEqual(draft);
+    await act(async () => {
+      void harness.composer!.submit();
+      harness.deferreds[0].resolve({
+        ...answer,
+        industry: "commerce",
+        country: "IN",
+      });
+      await Promise.resolve();
+    });
+    expect(harness.calls[0]).toMatchObject({
+      industry: "commerce",
+      country: "IN",
+    });
+    expect(harness.calls).toHaveLength(1);
+  });
+
+  it("playbook actions only fill a research draft or open a task intent", async () => {
+    const pack = SERVICE_PACKS.find(pack => pack.industry === "logistics")!;
+    await renderPage("research");
+    await updateDraft(validDraft({ country: "IN" }));
+    await renderPage("industries");
+    await act(async () => harness.playbooks!.onResearch(pack));
+    expect(harness.calls).toHaveLength(0);
+    expect(harness.navigate).toHaveBeenLastCalledWith("/");
+    await renderPage("research");
+    expect(harness.composer?.draft).toMatchObject({
+      industry: "logistics",
+      question: pack.researchQuestion,
+      country: "IN",
+      mode: "web",
+    });
+    await renderPage("industries");
+    await act(async () => harness.playbooks!.onPlan(pack));
+    expect(harness.navigate).toHaveBeenLastCalledWith("/work");
+    await renderPage("work");
+    expect(harness.work?.items).toEqual([]);
+    expect(harness.work?.createIntent).toEqual({
+      industry: pack.industry,
+      service: pack.service,
+      checkLabels: pack.checks,
+    });
+    expect(harness.calls).toHaveLength(0);
+    await act(async () => harness.work!.onIntentConsumed());
+    expect(harness.work?.createIntent).toBeNull();
+  });
+
+  it("keeps explicitly created planning records across route changes without local storage", async () => {
+    const pack = SERVICE_PACKS[0];
+    const item = createWorkItem(
+      {
+        title: "Review public intake workflow",
+        industry: pack.industry,
+        market: "BOTH",
+        service: pack.service,
+        ownerLabel: "",
+        priority: "normal",
+        dueAt: null,
+        notes: "",
+        checkLabels: pack.checks,
+      },
+      "controller-test-task",
+      "2026-12-03T03:00:00.000Z"
+    );
+    await renderPage("work");
+    await act(async () => harness.work!.setItems(items => [...items, item]));
+    await renderPage("sources");
+    await renderPage("research");
+    await renderPage("industries");
+    await renderPage("work");
+    expect(harness.work?.items).toEqual([item]);
+    expect(localStorage.getItem("careops-work")).toBeNull();
+    expect(localStorage.getItem("careops-planning")).toBeNull();
+    expect(harness.calls).toHaveLength(0);
   });
 
   it("keeps research state in memory instead of persisting the draft or answer", async () => {

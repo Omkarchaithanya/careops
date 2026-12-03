@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { ResearchAnswer, VerifiedEvidence } from "@shared/research";
+import { researchAnswerForExport } from "@shared/research";
+import { industryLabel } from "@shared/industries";
 import {
   answerAsMarkdown,
   evidenceCitation,
@@ -172,7 +174,7 @@ export function AnswerView({
       downloadData(
         format === "md"
           ? answerAsMarkdown(answer)
-          : JSON.stringify(answer, null, 2),
+          : JSON.stringify(researchAnswerForExport(answer), null, 2),
         exportFileName(answer, format),
         format === "md"
           ? "text/markdown;charset=utf-8"
@@ -218,6 +220,7 @@ export function AnswerView({
           {answer.evidence.length === 1 ? "" : "s"}
         </span>
         <span>{scopeLabel(answer.country)} requested</span>
+        <span>{industryLabel(answer.industry)}</span>
         <span>
           {answer.mode === "direct-source"
             ? "Direct source inspection"
@@ -226,9 +229,10 @@ export function AnswerView({
         <span>{formatDate(answer.completedAt)}</span>
       </div>
       <p className="answer-boundary">
-        Requested scope is not verified source jurisdiction. A BOTH request does
-        not guarantee both-market coverage. Historical results retain their
-        original retrieval times.
+        Requested industry is not verified source classification. Requested
+        scope is not verified source jurisdiction. A BOTH request does not
+        guarantee both-market coverage. Historical results retain their original
+        retrieval times.
       </p>
       {answer.message && (
         <p className={`answer-message ${verified ? "" : "unverified"}`}>

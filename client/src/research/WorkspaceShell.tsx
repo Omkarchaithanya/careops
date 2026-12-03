@@ -3,11 +3,13 @@ import { Link, useLocation } from "wouter";
 import {
   ArrowUpRight,
   BookOpenText,
+  BriefcaseBusiness,
   Check,
   Command as CommandIcon,
   Globe2,
   History,
   LayoutList,
+  Layers3,
   Menu,
   Moon,
   Plus,
@@ -31,6 +33,18 @@ import type { WorkspacePage } from "./workspace-types";
 
 const sections = [
   { page: "research", href: "/", label: "Research", icon: Search },
+  {
+    page: "industries",
+    href: "/industries",
+    label: "Service playbooks",
+    icon: Layers3,
+  },
+  {
+    page: "work",
+    href: "/work",
+    label: "Planning queue",
+    icon: BriefcaseBusiness,
+  },
   { page: "history", href: "/history", label: "This session", icon: History },
   {
     page: "sources",
@@ -96,7 +110,7 @@ export default function WorkspaceShell({
         </span>
         <span>
           careops<span className="brand-period">.</span>
-          <small>THE EVIDENCE WORKSPACE</small>
+          <small>THE BPO WORKSPACE</small>
         </span>
       </Link>
       <button
@@ -192,7 +206,7 @@ export default function WorkspaceShell({
                     Workspace navigation
                   </Dialog.Title>
                   <Dialog.Description className="sr-only">
-                    Navigate the public research workspace.
+                    Navigate the public research and local planning workspace.
                   </Dialog.Description>
                   <Dialog.Close asChild>
                     <button
@@ -247,7 +261,7 @@ export default function WorkspaceShell({
         <footer className="desk-footer">
           <span>
             <img src="/careops-mark.svg" alt="" /> Built around evidence.
-            Designed for clarity.
+            Designed for better handoffs.
           </span>
           <Link href="/sources">
             Public-source limits apply <ArrowUpRight size={12} />

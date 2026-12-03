@@ -1,5 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { INDUSTRY_IDS } from "@shared/industries";
+import { hasObviousAccountIdentifier } from "@shared/input-boundaries";
 import { publicProcedure, router } from "../_core/trpc";
 import { answerResearch } from "./service";
 import {
@@ -29,6 +31,7 @@ export const researchInputSchema = z
             message: "Put public URLs in the separate source URL fields",
           });
         if (
+          hasObviousAccountIdentifier(value) ||
           /\b(?:patient\s*(?:name|id|number)|medical\s*record\s*(?:number|id)|mrn\s*[:=#]|ssn\s*[:=#]|dob\s*[:=]|aadhaar\s*[:=#]|abha\s*(?:id|number)\s*[:=#])|\b\d{3}-\d{2}-\d{4}\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(
             value
           )
@@ -36,10 +39,11 @@ export const researchInputSchema = z
           ctx.addIssue({
             code: "custom",
             message:
-              "Only public business research is allowed; remove personal or patient identifiers",
+              "Only public business research is allowed; remove personal, patient, customer or account identifiers",
           });
       }),
     country: z.enum(["BOTH", "US", "IN"]),
+    industry: z.enum(INDUSTRY_IDS).default("healthcare"),
     sourceUrls: z
       .array(
         z

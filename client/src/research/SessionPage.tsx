@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { Link } from "wouter";
 import type { ResearchAnswer } from "@shared/research";
+import { researchAnswerForExport } from "@shared/research";
+import { INDUSTRIES, industryLabel, type IndustryId } from "@shared/industries";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,13 +46,17 @@ const initialFilters = {
   query: "",
   scope: "ALL" as ScopeFilter,
   status: "ALL" as StatusFilter,
+  industry: "ALL" as "ALL" | IndustryId,
   savedOnly: false,
 };
 
 function downloadSession(history: ResearchAnswer[]) {
-  const blob = new Blob([JSON.stringify(history, null, 2)], {
-    type: "application/json;charset=utf-8",
-  });
+  const blob = new Blob(
+    [JSON.stringify(history.map(researchAnswerForExport), null, 2)],
+    {
+      type: "application/json;charset=utf-8",
+    }
+  );
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;
@@ -93,6 +99,7 @@ export default function SessionPage({
     Boolean(filters.query.trim()) ||
     filters.scope !== "ALL" ||
     filters.status !== "ALL" ||
+    filters.industry !== "ALL" ||
     filters.savedOnly;
   const resetFilters = () => setFilters(initialFilters);
   const updateFilter = <K extends keyof typeof initialFilters>(
@@ -214,6 +221,26 @@ export default function SessionPage({
               </select>
             </label>
             <label>
+              <span className="sr-only">Requested industry</span>
+              <select
+                aria-label="Requested industry"
+                value={filters.industry}
+                onChange={event =>
+                  updateFilter(
+                    "industry",
+                    event.target.value as "ALL" | IndustryId
+                  )
+                }
+              >
+                <option value="ALL">All industries</option>
+                {INDUSTRIES.map(industry => (
+                  <option key={industry.id} value={industry.id}>
+                    {industry.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               <span className="sr-only">Answer status</span>
               <select
                 aria-label="Answer status"
@@ -290,6 +317,8 @@ export default function SessionPage({
                         <span className="muted">
                           {formatDate(answer.searchedAt)} · Requested scope:{" "}
                           {scopeLabel(answer.country)}
+                          {" · "}
+                          {industryLabel(answer.industry)}
                         </span>
                         <span
                           className={`status-pill ${answer.status === "verified-excerpts" ? "verified" : "unverified"}`}

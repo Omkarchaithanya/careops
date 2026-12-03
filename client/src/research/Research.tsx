@@ -4,16 +4,21 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bookmark,
-  Check,
+  BriefcaseBusiness,
   Clock3,
-  FileSearch,
   Globe2,
+  Layers3,
   Loader2,
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import type { ResearchAnswer } from "@shared/research";
+import type { WorkItem } from "../operations/operations-core";
+import type {
+  ServicePack,
+  WorkCreateIntent,
+} from "../operations/service-packs";
 import WorkspaceShell from "./WorkspaceShell";
 import ResearchComposer, { validateDraft } from "./ResearchComposer";
 import { AnswerView, ComparisonView, EmptyEvidence } from "./EvidenceView";
@@ -29,8 +34,19 @@ import {
   toggleCompare,
 } from "./workspace-utils";
 import "./research.css";
+import "./expansion.css";
 
 const SessionPage = lazy(() => import("./SessionPage"));
+const IndustriesPage = lazy(() =>
+  import("../operations/OperationsRoutes").then(m => ({
+    default: m.ServicePlaybooksPage,
+  }))
+);
+const WorkPage = lazy(() =>
+  import("../operations/OperationsRoutes").then(m => ({
+    default: m.WorkQueuePage,
+  }))
+);
 const PolicyPage = lazy(() =>
   import("./InformationPages").then(m => ({ default: m.PolicyPage }))
 );
@@ -57,6 +73,8 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
   const [history, setHistory] = useState<ResearchAnswer[]>([]);
   const [current, setCurrent] = useState<ResearchAnswer | null>(null);
   const [selected, setSelected] = useState<ResearchAnswer | null>(null);
+  const [workItems, setWorkItems] = useState<WorkItem[]>([]);
+  const [workIntent, setWorkIntent] = useState<WorkCreateIntent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -118,6 +136,7 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
     const input = {
       question: draft.question.trim(),
       country: draft.country,
+      industry: draft.industry ?? "healthcare",
       sourceUrls:
         draft.mode === "direct"
           ? draft.sourceUrls.map(u => u.trim()).filter(Boolean)
@@ -204,6 +223,31 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
   const comparison = actualCompareIds
     .map(id => history.find(a => a.id === id)!)
     .filter(Boolean);
+  const prepareResearch = (pack: ServicePack) => {
+    if (inflight.current) {
+      toast.info(
+        "Wait for the current research request before replacing its draft."
+      );
+      return;
+    }
+    setDraft(previous => ({
+      ...previous,
+      industry: pack.industry,
+      question: pack.researchQuestion,
+      mode: "web",
+    }));
+    setError(null);
+    navigate("/");
+    toast.success("Draft updated. Review it before submitting.");
+  };
+  const prepareWork = (pack: ServicePack) => {
+    setWorkIntent({
+      industry: pack.industry,
+      service: pack.service,
+      checkLabels: [...pack.checks],
+    });
+    navigate("/work");
+  };
 
   return (
     <WorkspaceShell
@@ -255,16 +299,16 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
               <div className="home-heading">
                 <div>
                   <span className="eyeline">
-                    <span className="eyeline-dot" /> HEALTHCARE INTELLIGENCE
+                    <span className="eyeline-dot" /> BPO INTELLIGENCE
                   </span>
                   <h1>
                     Research with a <br />
                     <span>clearer view.</span>
                   </h1>
                   <p>
-                    Turn a healthcare question into evidence you can inspect.
-                    <br className="desktop-break" /> Built for better-informed
-                    decisions in the US and India.
+                    Turn operational questions into evidence you can inspect.
+                    <br className="desktop-break" /> Five service lines.
+                    Better-informed work across the US and India.
                   </p>
                 </div>
                 <div className="market-badge">
@@ -276,6 +320,20 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
                     <small>US + India · Public research</small>
                   </div>
                 </div>
+              </div>
+              <div className="workspace-ribbon">
+                <span>
+                  <Layers3 size={17} />
+                  <strong>From research to a better process.</strong>
+                </span>
+                <Link href="/industries">
+                  Explore service playbooks <ArrowUpRight size={15} />
+                </Link>
+                <Link href="/work">
+                  <BriefcaseBusiness size={15} />
+                  Planning queue <b>{workItems.length}</b>
+                  <ArrowRight size={15} />
+                </Link>
               </div>
               <div className="home-grid">
                 <div className="primary-canvas">
@@ -393,6 +451,29 @@ export default function ResearchWorkspace({ page }: ResearchWorkspaceProps) {
                 onUndo={restore}
                 canUndo={Boolean(undo)}
                 onCompareOpen={() => setCompareOpen(true)}
+              />
+            </Suspense>
+          )}
+          {page === "industries" && (
+            <Suspense
+              fallback={<p role="status">Opening service playbooks…</p>}
+            >
+              <IndustriesPage
+                onResearch={prepareResearch}
+                onPlan={prepareWork}
+              />
+            </Suspense>
+          )}
+          {page === "work" && (
+            <Suspense
+              fallback={<p role="status">Opening your planning queue…</p>}
+            >
+              <WorkPage
+                items={workItems}
+                setItems={setWorkItems}
+                history={history}
+                createIntent={workIntent}
+                onIntentConsumed={() => setWorkIntent(null)}
               />
             </Suspense>
           )}
