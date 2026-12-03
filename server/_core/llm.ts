@@ -19,7 +19,12 @@ export type FileContent = {
   type: "file_url";
   file_url: {
     url: string;
-    mime_type?: "audio/mpeg" | "audio/wav" | "application/pdf" | "audio/mp4" | "video/mp4" ;
+    mime_type?:
+      | "audio/mpeg"
+      | "audio/wav"
+      | "application/pdf"
+      | "audio/mp4"
+      | "video/mp4";
   };
 };
 
@@ -32,7 +37,7 @@ export type Message = {
   tool_call_id?: string;
 };
 
-export type Tool = {
+export type FunctionTool = {
   type: "function";
   function: {
     name: string;
@@ -40,6 +45,9 @@ export type Tool = {
     parameters?: Record<string, unknown>;
   };
 };
+
+// Advertised by the live runtime catalog and checked with a real integration call.
+export type Tool = FunctionTool | { type: "web_search" };
 
 export type ToolChoicePrimitive = "none" | "auto" | "required";
 export type ToolChoiceByName = { name: string };
@@ -62,6 +70,9 @@ export type InvokeParams = {
   tool_choice?: ToolChoice;
   maxTokens?: number;
   max_tokens?: number;
+  max_completion_tokens?: number;
+  maxRetries?: number;
+  timeoutMs?: number;
   outputSchema?: OutputSchema;
   output_schema?: OutputSchema;
   responseFormat?: ResponseFormat;
@@ -196,6 +207,8 @@ const normalizeToolChoice = (
       );
     }
 
+    if (tools[0].type !== "function")
+      throw new Error("Named tool_choice requires a function tool");
     return {
       type: "function",
       function: { name: tools[0].function.name },
@@ -213,7 +226,8 @@ const normalizeToolChoice = (
 };
 
 const platformApiBase = () => {
-  if (!ENV.forgeApiUrl.trim()) throw new Error("MANUS_API_URL is not configured");
+  if (!ENV.forgeApiUrl.trim())
+    throw new Error("MANUS_API_URL is not configured");
   return ENV.forgeApiUrl.replace(/\/$/, "");
 };
 const resolveApiUrl = () => `${platformApiBase()}/v1/chat/completions`;
@@ -302,20 +316,21 @@ const computeBackoffDelay = (
 // returns the final Response so callers keep their existing error handling.
 const fetchWithBackoff = async (
   url: string,
-  init: FetchInit
+  init: FetchInit,
+  maxRetries = RETRY_MAX_RETRIES
 ): Promise<Response> => {
   let lastError: unknown;
 
-  for (let attempt = 0; attempt <= RETRY_MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const response = await fetch(url, init);
-      if (response.ok || attempt === RETRY_MAX_RETRIES) {
+      const transient =
+        [408, 409, 429].includes(response.status) || response.status >= 500;
+      if (response.ok || !transient || attempt === maxRetries) {
         return response;
       }
 
-      const retryAfterMs = parseRetryAfter(
-        response.headers.get("retry-after")
-      );
+      const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
       try {
         await response.body?.cancel();
       } catch {
@@ -327,7 +342,7 @@ const fetchWithBackoff = async (
       await sleep(computeBackoffDelay(attempt, retryAfterMs));
     } catch (error) {
       lastError = error;
-      if (attempt === RETRY_MAX_RETRIES) throw error;
+      if (attempt === maxRetries || init.signal?.aborted) throw error;
       console.warn(
         `LLM request retry ${attempt + 1}/${RETRY_MAX_RETRIES} after network error`
       );
@@ -339,6 +354,38 @@ const fetchWithBackoff = async (
     ? lastError
     : new Error("LLM request failed after exhausting retries");
 };
+
+const MAX_PROVIDER_BODY_BYTES = 256_000;
+const MAX_PROVIDER_ERROR_BYTES = 16_384;
+
+export async function readBoundedProviderBody(
+  response: Response,
+  limit = MAX_PROVIDER_BODY_BYTES
+): Promise<string> {
+  if (Number(response.headers.get("content-length") ?? 0) > limit) {
+    await response.body?.cancel();
+    throw new Error("Provider response exceeds the safe size limit");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const item = await reader.read();
+      if (item.done) break;
+      length += item.value.byteLength;
+      if (length > limit) {
+        await reader.cancel();
+        throw new Error("Provider response exceeds the safe size limit");
+      }
+      chunks.push(item.value);
+    }
+    return new TextDecoder().decode(Buffer.concat(chunks));
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   assertApiKey();
@@ -384,6 +431,9 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.max_tokens = resolvedMaxTokens;
   }
 
+  if (typeof params.max_completion_tokens === "number")
+    payload.max_completion_tokens = params.max_completion_tokens;
+
   if (thinking) {
     payload.thinking = thinking;
   }
@@ -402,23 +452,31 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.response_format = normalizedResponseFormat;
   }
 
-  const response = await fetchWithBackoff(resolveApiUrl(), {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${ENV.forgeApiKey}`,
+  const response = await fetchWithBackoff(
+    resolveApiUrl(),
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${ENV.forgeApiKey}`,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(params.timeoutMs ?? 90_000),
     },
-    body: JSON.stringify(payload),
-  });
+    Math.min(4, Math.max(0, params.maxRetries ?? RETRY_MAX_RETRIES))
+  );
 
   if (!response.ok) {
-    const errorText = await response.text();
+    const errorText = await readBoundedProviderBody(
+      response,
+      MAX_PROVIDER_ERROR_BYTES
+    );
     throw new Error(
       `LLM invoke failed: ${response.status} ${response.statusText} – ${errorText}`
     );
   }
 
-  return (await response.json()) as InvokeResult;
+  return JSON.parse(await readBoundedProviderBody(response)) as InvokeResult;
 }
 
 export type ModelInfo = {
@@ -440,14 +498,18 @@ export async function listLLMModels(): Promise<ModelsResponse> {
 
   const response = await fetchWithBackoff(url, {
     headers: { authorization: `Bearer ${ENV.forgeApiKey}` },
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
+    const errorText = await readBoundedProviderBody(
+      response,
+      MAX_PROVIDER_ERROR_BYTES
+    );
     throw new Error(
       `List LLM models failed: ${response.status} ${response.statusText} – ${errorText}`
     );
   }
 
-  return (await response.json()) as ModelsResponse;
+  return JSON.parse(await readBoundedProviderBody(response)) as ModelsResponse;
 }

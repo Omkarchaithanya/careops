@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://careops.invalid/schemas/proposal-v1.json",
+  "title": "CareOps Proposal v1",
+  "description": "Server-validated, proposal-only output matching shared/careops.ts Proposal. This schema does not grant permissions or execute actions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "tenant_id",
+    "task_type",
+    "source_refs",
+    "extracted_fields",
+    "proposed_action",
+    "discrepancies",
+    "uncertainty_flags",
+    "review_required",
+    "policy_version",
+    "prompt_version",
+    "model_version",
+    "next_state",
+    "escalation",
+    "audit_event"
+  ],
+  "properties": {
+    "case_id": { "type": "string", "minLength": 1 },
+    "tenant_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Must be bound by authenticated server context; never trusted from an unverified request."
+    },
+    "task_type": {
+      "type": "string",
+      "enum": [
+        "us_denial_triage",
+        "india_dossier",
+        "qa_audit",
+        "intake_extraction",
+        "eligibility_summary",
+        "business_analytics"
+      ]
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document_id", "version", "location"],
+        "properties": {
+          "document_id": { "type": "string", "minLength": 1 },
+          "version": { "type": "integer", "minimum": 1 },
+          "location": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "extracted_fields": {
+      "type": "object",
+      "description": "Flat extracted field map; missing or unsupported scalar values must be null. Field names are task-specific and are not permission-bearing.",
+      "additionalProperties": { "type": ["string", "number", "null"] }
+    },
+    "proposed_action": { "type": "string", "minLength": 1 },
+    "discrepancies": { "type": "array", "items": { "type": "string" } },
+    "uncertainty_flags": { "type": "array", "items": { "type": "string" } },
+    "review_required": { "const": true },
+    "policy_version": { "type": "string", "minLength": 1 },
+    "prompt_version": { "type": "string", "minLength": 1 },
+    "model_version": { "type": "string", "minLength": 1 },
+    "next_state": {
+      "type": "string",
+      "enum": [
+        "new",
+        "triaged",
+        "assigned",
+        "in-progress",
+        "blocked",
+        "pending-review",
+        "approved",
+        "awaiting-external-response",
+        "resolved",
+        "reopened",
+        "cancelled"
+      ]
+    },
+    "escalation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "reason"],
+      "properties": {
+        "required": { "type": "boolean" },
+        "reason": { "type": ["string", "null"] }
+      }
+    },
+    "audit_event": { "type": "string", "minLength": 1 }
+  }
+}

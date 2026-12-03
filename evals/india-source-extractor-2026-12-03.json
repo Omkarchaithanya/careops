@@ -1,0 +1,15 @@
+{
+  "method": "Fresh server source fetch; no model call",
+  "evidence": {
+    "id": "india-source",
+    "url": "https://www.pib.gov.in/Pressreleaseshare.aspx?PRID=2037634&reg=48&lang=2",
+    "title": "Update on National Health Claims Exchange",
+    "domain": "www.pib.gov.in",
+    "quote": "The Government of India has built the National Health Claims Exchange (NHCX) gateway under the Ayushman Bharat Digital Mission (ABDM).",
+    "context": "The Government of India has built the National Health Claims Exchange (NHCX) gateway under the Ayushman Bharat Digital Mission (ABDM). NHCX aims to streamline and standardize health insurance claim processing, enhancing efficiency in the insurance industry and improving the patient experience. NHCX serves as a gateway for exchanging health claim information among insurers, third-party auditors, healthcare providers, beneficiaries, and other relevant entities and ensures interoperability, machine-readability, auditability, and ve…",
+    "retrievedAt": "2026-12-03T03:21:46.940Z",
+    "contentHash": "7e4c4e23c295dbded49a04f53464e342ecb9f2bc443988a735618138eab76a23",
+    "sourceDate": null,
+    "verification": "direct-source-extract"
+  }
+}

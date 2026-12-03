@@ -1,0 +1,47 @@
+{
+  "verificationMethod": "Real search candidate replay; fresh source downloads; no additional model call",
+  "result": {
+    "id": "79715371-1bdc-49ff-b5d8-ebeca81a5965",
+    "question": "What are the CMS-0057-F prior authorization decision timeframes and payer scope?",
+    "country": "US",
+    "status": "verified-excerpts",
+    "mode": "live-search",
+    "searchedAt": "2026-12-03T03:23:21.707Z",
+    "completedAt": "2026-12-03T03:23:27.588Z",
+    "model": "gpt-6-luna",
+    "promptVersion": "public-source-extract-v1",
+    "evidence": [
+      {
+        "id": "source-1",
+        "url": "https://www.cms.gov/initiatives/burden-reduction/overview/interoperability/frequently-asked-questions/improving-prior-authorization-processes",
+        "title": "Improving Prior Authorization Processes | CMS",
+        "domain": "www.cms.gov",
+        "quote": "Subject to that condition, payers have a maximum of 72 hours to respond to an expedited (i.e., urgent) request and seven calendar days to respond to a standard (i.e., non-urgent) request after receiving the request.",
+        "context": "What are the timeframe requirements for responses to prior authorization requests (other than for Qualified Health Plan [QHP] issuers on the Federally-facilitated Exchanges [FFEs])? Under CMS 0057-F, impacted payers (excluding QHP issuers on the FFEs) must deliver prior authorization decisions as expeditiously as a patient’s medical condition requires. Subject to that condition, payers have a maximum of 72 hours to respond to an expedited (i.e., urgent) request and seven calendar days to respond to a standard (i.e., non-urgent) request after receiving the request. These requirements apply to prior authorization for medical items and services, excluding drugs. Because the final rule did not alter prior authorization timelines for QHP issuers on the FFEs, these rules and related FAQs do not apply to them (89 FR 8880). Impacted Payer Standard Request Expedited/Urgent Request Regulatory Citation(s) Medicare Advantage organizations Seven calendar days* 72 hours…",
+        "retrievedAt": "2026-12-03T03:23:27.587Z",
+        "contentHash": "c56de58e3f682eebe9dec2656d96ca810e83b0e6946a001de420ad89dc7ea4af",
+        "sourceDate": null,
+        "verification": "exact-source-match"
+      },
+      {
+        "id": "source-2",
+        "url": "https://www.cms.gov/newsroom/fact-sheets/cms-interoperability-prior-authorization-final-rule-cms-0057-f",
+        "title": "CMS Interoperability and Prior Authorization Final Rule CMS-0057-F | CMS",
+        "domain": "www.cms.gov",
+        "quote": "We are requiring impacted payers (excluding QHP issuers on the FFEs) to send prior authorization decisions within 72 hours for expedited (i.e., urgent) requests and seven calendar days for standard (i.e., non-urgent) requests.",
+        "context": "…R and X12 combination API to satisfy the requirements of the CMS Interoperability and Prior Authorization final rule. Covered entities may also choose to make available an X12-only prior authorization transaction. HHS will continue to evaluate the HIPAA prior authorization transaction standards for future rulemaking. Improving Prior Authorization Processes Prior Authorization Decision Timeframes: We are requiring impacted payers (excluding QHP issuers on the FFEs) to send prior authorization decisions within 72 hours for expedited (i.e., urgent) requests and seven calendar days for standard (i.e., non-urgent) requests. Provider Notice, Including Denial Reason: Beginning in 2026, impacted payers must provide a specific reason for denied prior authorization decisions, regardless of the method used to send the prior authorization request. Such decisions may be communicated via portal, fax, email, mail, or phone. As with all policies in this final rule, this provision does not apply to prior authorization decisions…",
+        "retrievedAt": "2026-12-03T03:23:25.122Z",
+        "contentHash": "854f8451fdbad186ff50e9b78792778bd5524b78689c91dce6411f7add6b8262",
+        "sourceDate": null,
+        "verification": "exact-source-match"
+      }
+    ],
+    "rejectedSources": [],
+    "warnings": [
+      "Source verification confirms where the text came from, not that the publisher is correct or that a rule applies to your case. Review source dates and scope.",
+      "Country is your requested research scope, not an independently verified jurisdiction for each source. A both-market request does not establish evidence coverage for both markets; never apply a US rule to India or vice versa without checking applicability.",
+      "A publication date could not be established for one or more sources; retrieval time is not a publication date."
+    ],
+    "message": "These passages were verified against live source text. They are quotations, not an AI-invented summary or a final legal/clinical decision."
+  }
+}

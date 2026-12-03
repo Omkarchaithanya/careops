@@ -1,0 +1,13 @@
+# Live-source override — highest-priority current product requirements
+
+The user's latest instruction is to leave sign-in email setup for later in separate files and make answers depend on live web sources only, never dummy or fake values/data. This supersedes the original master-build and operations-agent prompts where they require a synthetic active product. Both the US and India remain in scope.
+
+Continue the initialized CareOps project. Do not initialize a separate app or re-enable sample tenants, simulated cases, placeholder metrics, mock payer responses or deterministic answer fallbacks. Use the current plan and live-mode docs. Public business research must not depend on an invented authenticated identity or an automatic admin grant. Preserve real OAuth separately; no email/account provisioning is authorized now.
+
+For a question, use an actually available and verified live search provider. Treat search output as candidate evidence only. Freshly retrieve the public source page under network safety bounds, verify the supporting text, and display citations with final URLs/retrieval times. Missing values and source dates remain unknown. Different sources remain unresolved unless evidence directly supports a resolution. Never substitute memory, plausible numbers, fake URLs or synthesized facts for missing evidence. Do not claim literally every website was searched or that provenance guarantees factual truth.
+
+The current build intentionally answers with verified source quotations, not free-form AI conclusions. Public HTML/plain-text sources are supported; inaccessible/protected/PDF-only sources must be identified and excluded. No real patient records, clinical decisions, claim submission, coverage/payment decisions, insurer/TPA action, protected payer portal, EHR/ABDM/NHCX connector or communication sending is authorized.
+
+Use server-side platform credentials, explicit model catalog checks, bounded output/timeouts, one completion call at most, zero completion retries, durable request/concurrency accounting and redacted errors. Do not run paid live batches without owner approval of estimated cost and call cap. All tests and completion claims must reflect actual execution. Save a checkpoint with auto-publish off; publication remains an owner decision.
+
+Maintain separate deferred onboarding instructions and blank real-operator configuration. Any future real-workspace membership invitation must target an actual existing non-synthetic tenant and explicitly supplied verified email, not the first visitor or a fake tenant. Operational activation remains a separately reviewed future milestone.

@@ -1,0 +1,79 @@
+{
+  "checkedAt": "2026-12-03T03:24:44.509721+00:00",
+  "checks": [
+    {
+      "path": "/api/health",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 71
+    },
+    {
+      "path": "/",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1282
+    },
+    {
+      "path": "/sources",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1282
+    },
+    {
+      "path": "/history",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1282
+    },
+    {
+      "path": "/setup",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1282
+    },
+    {
+      "path": "/manus-routes.json",
+      "status": 200,
+      "contentType": "application/json",
+      "bytes": 179,
+      "manifest": {
+        "routes": [
+          {
+            "path": "/",
+            "title": "Live research"
+          },
+          {
+            "path": "/sources",
+            "title": "Source policy"
+          },
+          {
+            "path": "/history",
+            "title": "This session"
+          },
+          {
+            "path": "/setup",
+            "title": "Sign-in later"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/onboarding/sign-in-setup.md",
+      "status": 200,
+      "contentType": "text/markdown",
+      "bytes": 4542
+    },
+    {
+      "path": "/onboarding/onboarding.env.example",
+      "status": 200,
+      "contentType": "",
+      "bytes": 915
+    },
+    {
+      "path": "/api/trpc/research.answer",
+      "case": "strict unknown-field rejection",
+      "status": 400,
+      "containsStackKey": false
+    }
+  ]
+}
