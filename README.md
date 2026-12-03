@@ -8,6 +8,12 @@ Install with `pnpm install --frozen-lockfile`. The managed runtime supplies serv
 
 Search uses the catalog-verified native `web_search` tool. Direct-source mode fetches public HTTPS URLs without an AI call. Both return exact text evidence with source URLs and retrieval times, not invented summaries. Only public HTML/plain text is supported initially. Read [live mode and limitations](docs/LIVE_MODE.md) before relying on a result or activating a future workflow.
 
+## Redesigned research desk
+
+The evidence-first interface now includes explicit web/direct-source modes, a draft and running request that survive in-app navigation, Ctrl/Cmd+Enter submission, a Ctrl/Cmd+K command palette, actual recent answers, light/dark appearance and comfortable/compact evidence density. Secondary pages load on demand.
+
+Exact quotations have copy/citation actions, source-domain filtering, expandable context/provenance and complete Markdown/JSON downloads. Session research supports local text/requested-scope/status filters, in-memory saved markers, comparison of two actual returned answers, confirmed clear with undo, and session JSON export. None of these organization actions performs a paid search or silently revalidates evidence. All research content remains memory-only and is lost on refresh; theme/density preferences may persist locally. See [design references](docs/DESIGN_RESEARCH.md) and [redesign validation](docs/REDESIGN_VALIDATION.md).
+
 ## Sign-in later
 
 Public research does not require login. Existing Manus OAuth is preserved; no account or email is provisioned. [Deferred setup instructions](docs/onboarding/sign-in-setup.md) and [blank onboarding configuration](docs/onboarding/onboarding.env.example) are separate. Operational APIs, workers and automatic seeding remain disabled. The original implementation and outcome backlog are reference scaffolding, not live patient-data capability.

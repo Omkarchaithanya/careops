@@ -1,44 +1,45 @@
-# CareOps — live-source research implementation and design
+# CareOps — live-source evidence workspace
 
-## Current scope
+## Product contract
 
-The owner's latest instruction supersedes the synthetic MVP: the active product must search the live public web, never fill gaps with dummy or fabricated values, and leave sign-in email configuration for later in separate files. Both US and India remain in scope. Public business, regulatory and company research is permitted; patient records, payer logins, clinical decisions and production healthcare connectors are not authorized.
+The active product serves public healthcare BPO research across US and India. It searches the live web or inspects supplied public URLs, and displays exact source quotations freshly verified by the server. No dummy records, generated factual summaries or invented fallback is allowed. Existing OAuth stays intact, sign-in/email configuration remains deferred in separate files, and operational APIs/workers/seeding remain disabled. The unfinished original operations plan remains under `docs/reference/`.
 
-Routine approval gates are skipped under the attached standing instruction to ask only critical blocking questions. This is a research workspace increment, not completion of the full healthcare BPO operations platform. The original operations plan and outcomes are preserved under `docs/reference/`; the pre-change implementation is separately archived.
+The managed React/TypeScript/Express/tRPC/MySQL architecture remains. `server/research/` owns strict input, durable request accounting, one native web-search completion at most, safe HTTPS downloads, bounded extraction and quotation verification. `shared/research.ts` remains the answer contract. No new model calls, external accounts, data connectors, bulk database writes or publication are required for the redesign.
 
-## Implementation
+All admitted research attempts, including direct sources, retain assistant-selected limits of 20/app/UTC day, 4/connection/UTC hour and two concurrently. Database failures close admission. Requested country is search scope, not verified source jurisdiction; BOTH does not guarantee both-market evidence. HTML/plain-text coverage remains explicit; verification proves source provenance, not truth or legal applicability.
 
-Use the current React/TypeScript/Express/tRPC/MySQL stack. Preserve real Manus OAuth but remove authentication and tenant-membership prerequisites from public research. Do not invent an identity or grant any visitor administrative rights. Disable legacy care procedures, seed entrypoints, automatic seeding and the synthetic worker.
+## December 2026 redesign increment
 
-The runtime model catalog on 2026-12-03 advertises a built-in `web_search` tool. One small live integration call with `gpt-6-luna`, low reasoning, a 900-token visible-output cap and that tool returned two official CMS URLs and quotations. Use that exact verified request family, without a potentially incompatible native JSON mode. Parse a bounded response with Zod; never render raw unvalidated model output. No DuckDuckGo scraper or Bing RSS dependency is needed. The latter is experimental and inappropriate as a production search-engine substitute.
+The user authorizes improving the poor UI and useful features autonomously. Apply a redesign-overhaul of visual hierarchy, not a rewrite of server verification. See `docs/DESIGN_RESEARCH.md` for actual first-party references. Retain the four page routes and navigation labels; add comparison as an in-page workspace rather than a new route. Do not introduce fake dashboard analytics or pretend the operations platform is complete.
 
-Answers are deliberately extractive: search-selected source quotations must match text freshly downloaded by this server before display. Citation title, final URL, retrieval time and context come from the fetched source, not trusted model metadata. Show missing evidence and rejected/unreachable sources explicitly. Numeric differences between source passages trigger an unreconciled-differences warning, not an invented resolution. An existing source can itself be incomplete or wrong; verification establishes provenance, not regulatory applicability or truth.
+Lift draft, mutation/pending state and errors into the persistent workspace controller so route navigation does not strand a request or discard draft controls. Completion records one actual answer; no automatic retry or unsafe cancellation. Keep questions, returned evidence, bookmarks, history and comparison selection in browser memory only. Route navigation, prompt selection, bookmarking, sorting and comparison do not make a network request.
 
-`research.answer({question,country,sourceUrls})` is a public mutation returning `ResearchAnswer`. It executes one model search request at most, with no automatic completion retry. Optional user-supplied public HTTPS URLs are fetched directly; an extractive keyword selector provides source passages without a model call for direct-source mode. Empty, nonpublic, patient-identifying or oversized input is rejected. No canned findings or preloaded answer records are returned.
+Build a clearer question composer with explicit web/direct-source modes, market scope, optional actual URLs, contextual validation, Ctrl/Cmd+Enter submission and transparent cost notice. Keep an empty evidence desk until a real response returns. Template cards for company intelligence, public regulations and operational references fill the draft only.
 
-Bound public-source fetches with DNS/IP screening, pinned public-IP connections, HTTPS only, redirect checks, absolute timeouts, maximum body size, no scripts/cookies and text-only rendering. Initial extraction supports HTML and plain text, not protected websites, scans or PDF-only sources. Source access failure means no verified answer, never fallback facts. Search coverage is bounded; this does not search literally every website.
+Recompose evidence into quote-first cards with copy quotation/citation, source links, collapsible source context and technical provenance. Retain complete Markdown/JSON exports, safe Markdown URL escaping, source-domain filters and a tab for warnings/rejected candidates that never turns unverified URLs into links. No inferred source jurisdiction or unsupported paraphrase.
 
-Persist request-budget counters only, not research questions or patient data. The assistant-selected default ceiling is 20 research attempts per UTC day for the whole app and 4 per caller/UTC hour, including direct-source requests, with a two-request global concurrent bound. Counters use database row locks and survive restart; database failure closes research admission. Hash caller connection addresses rather than retain raw IPs; do not trust spoofable forwarded-IP headers. Proxied callers may share a connection limit. Model use bills the owner's monthly AI allowance and then paid Webdev balance. No automatic recharge or publication is configured by this increment.
+Organize up to twelve actual session answers with text search, requested-scope/status filters, in-memory saved markers and selected-result inspection. Allow comparison of up to two actual answers side by side, preserving original retrieval timestamps and all relevant warnings. Add explicit clear confirmation with undo and an honest memory-only notice. Exports are complete source records, not a new source verification.
+
+Add an accessible command palette for route navigation and actual recent answers, a working appearance switch, a compact/comfortable evidence-density preference, skip navigation and accessible mobile navigation with focus containment. No notifications, decorative charts, upload affordances, collaboration controls or disconnected actions.
 
 ## Project structure
 
-- `shared/research.ts`: browser-safe query, evidence, rejection and answer DTOs.
-- `server/research/prompt.ts`: versioned search-selection prompt and bounded schema.
-- `server/research/source.ts`: safe public HTTPS retrieval, HTML extraction and exact quotation verification.
-- `server/research/service.ts`: model catalog gate, direct-source selection and evidence assembly.
-- `server/research/budget.ts`: transactional durable usage limits.
-- `server/research/router.ts`: public research procedures with safe errors and input guards.
-- `client/src/research/Research.tsx` and `research.css`: public query/evidence workspace, source policy and session-only history.
-- `scripts/migrate-research.ts`: repeatable, additive preparation of the research budget table only; never seed operational cases.
-- `docs/onboarding/`: deferred real sign-in and explicit real-workspace membership setup.
-- `evals/`: real live integration receipt and mocked negative checks; no invented model scores.
+- `client/src/research/Research.tsx`: persistent workspace controller and page composition.
+- `client/src/research/WorkspaceShell.tsx`: navigation, command palette and consistent workspace header.
+- `client/src/research/ResearchComposer.tsx`: controlled draft and form behavior.
+- `client/src/research/EvidenceView.tsx`: evidence, citations, review notes and comparison.
+- `client/src/research/SessionPage.tsx`: search/filter/save/compare/clear session tools.
+- `client/src/research/workspace-utils.ts`: pure export, history and selection helpers with unit tests.
+- `client/src/research/research.css`: scoped design system, responsive layouts and both themes.
+- `docs/DESIGN_RESEARCH.md`, `brand-spec.md`: design rationale, reference URLs and actual assets.
+- `docs/REDESIGN_VALIDATION.md`: actual checks and known limits for this increment.
 
-## Design
+## Visual system
 
-Classification: redesign-preserve. Keep the original CareOps mark, Manrope, signature teal `#087D72`, deep slate `#152A31`, sage `#E7F2EE`, warm off-white `#F5F7F6`, hairline borders and 4/8px spacing. Calm Swiss information design remains the anchor. The research composer replaces queue metrics; an evidence notebook and source rail replace fake charts. On laptop, an asymmetric reading column with sidebar supports long passages; on mobile it becomes one accessible column.
+Editorial intelligence desk. Preserve the original CareOps mark and signature teal; change the small-print white-on-white dashboard into a dark-evergreen navigation spine with warm-white canvas and readable typography. Deep evergreen `#143D35`, teal `#087D72`, paper `#F7F8F5`, white, charcoal `#22352F`, muted sage `#61736B`, lime `#DCECBA`. Manrope headings, DM Sans body. Asymmetric primary work area plus concise context rail; mobile becomes one column. 4/8px spacing, 12–20px corners, subtle shadows. Animations 160–220ms, no simulated progress; reduced-motion support.
 
-Design read: BPO owner/business research workspace; variance 3, motion 2, density 5, asset dependence 2, brand fidelity 8. Headline states the task; composer has the strongest action; retrieved quotations and their provenance share priority. No fabricated case counts, live badges implying successful checks before retrieval, stock hero illustrations or dummy testimonials. Motion conveys pending state, never a simulated progress percentage. Inputs retain the question after failure, buttons have pending/disabled states, evidence is plain text, and keyboard targets/focus remain visible.
+Design dials: variance 6, motion 3, density 6, asset dependence 2, brand fidelity 6. The evidence itself supplies meaningful content, not decoration. Brand voice is direct and reassuring: “Research with a clearer view.” and “If the source cannot be verified, no answer is invented.”
 
-## Delivery boundary
+## Delivery
 
-Save source and the deferred onboarding instructions, verify typecheck/tests/build and non-destructive HTTP/API paths, obtain one read-only implementation review, and push a checkpoint. Auto-publish stays off. Do not claim comprehensive web coverage, zero misinformation, completed sign-in onboarding, clinical/TPA authority, production readiness or a model benchmark that was not run.
+Use independent read-only implementation review, affected unit tests, typecheck, build and non-destructive HTTP checks. The user reports a visual defect; targeted browser inspection may be used to diagnose it, without paid searches or fabricated runtime answers. Do not claim a comprehensive automated browser acceptance suite unless actually run. Fetch/integrate canonical main, push a managed checkpoint with auto-publication off, and refresh the requested source archive. Continue to ask only critical blocking questions.

@@ -5,16 +5,11 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import NotFound from "./pages/NotFound";
 import ResearchWorkspace from "./research/Research";
+import { workspacePageForPath } from "./research/workspace-utils";
 
 function Routes() {
   const [location] = useLocation();
-  const pages = {
-    "/": "research",
-    "/sources": "sources",
-    "/history": "history",
-    "/setup": "setup",
-  } as const;
-  const page = pages[location as keyof typeof pages];
+  const page = workspacePageForPath(location);
   return page ? <ResearchWorkspace page={page} /> : <NotFound />;
 }
 

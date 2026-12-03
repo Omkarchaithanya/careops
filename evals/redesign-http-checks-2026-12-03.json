@@ -1,0 +1,74 @@
+{
+  "checkedAt": "2026-12-03T03:50:26.049581+00:00",
+  "method": "GET",
+  "researchMutationCalled": false,
+  "purpose": "Non-destructive redesigned workspace route/download checks; not browser acceptance",
+  "checks": [
+    {
+      "path": "/api/health",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 71
+    },
+    {
+      "path": "/",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1350
+    },
+    {
+      "path": "/sources",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1350
+    },
+    {
+      "path": "/history",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1350
+    },
+    {
+      "path": "/setup",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1350
+    },
+    {
+      "path": "/sources/",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1350
+    },
+    {
+      "path": "/history/",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1350
+    },
+    {
+      "path": "/setup/",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 1350
+    },
+    {
+      "path": "/manus-routes.json",
+      "status": 200,
+      "contentType": "application/json",
+      "bytes": 179
+    },
+    {
+      "path": "/onboarding/sign-in-setup.md",
+      "status": 200,
+      "contentType": "text/markdown",
+      "bytes": 4542
+    },
+    {
+      "path": "/onboarding/onboarding.env.example",
+      "status": 200,
+      "contentType": "",
+      "bytes": 915
+    }
+  ]
+}
