@@ -2,14 +2,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { researchBudgets } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { ResearchLimitError, ResearchUnavailableError } from "./errors";
+
+export { ResearchLimitError, ResearchUnavailableError } from "./errors";
 
 export const DAILY_LIMIT = 20;
 export const CALLER_HOURLY_LIMIT = 4;
 export const CONCURRENT_LIMIT = 2;
 const LEASE_MS = 120_000;
 const ACTIVE_BUCKET = "active-concurrency";
-export class ResearchLimitError extends Error {}
-export class ResearchUnavailableError extends Error {}
 export interface BudgetLease {
   id: string;
   bucketId: string;
@@ -34,27 +35,17 @@ export function checkBudget(
   now: number
 ) {
   const active = leases.filter(lease => lease.expiresAt > now);
-  if (attempts >= DAILY_LIMIT)
-    throw new ResearchLimitError(
-      "The app's daily research limit has been reached. Try after 00:00 UTC; no answer was invented."
-    );
+  if (attempts >= DAILY_LIMIT) throw new ResearchLimitError("daily");
   if (callerAttempts >= CALLER_HOURLY_LIMIT)
-    throw new ResearchLimitError(
-      "This signed-in user's hourly research limit has been reached. Retry next UTC hour."
-    );
+    throw new ResearchLimitError("hourly");
   if (active.length >= CONCURRENT_LIMIT)
-    throw new ResearchLimitError(
-      "Two research requests are already active. Please retry shortly."
-    );
+    throw new ResearchLimitError("concurrent");
   return active;
 }
 
 export async function reserveResearch(identity: string): Promise<BudgetLease> {
   const db = await getDb();
-  if (!db)
-    throw new ResearchUnavailableError(
-      "Research request accounting is unavailable; live requests are paused."
-    );
+  if (!db) throw new ResearchUnavailableError("accounting");
   const id = randomUUID();
   try {
     return await db.transaction(async tx => {
@@ -114,9 +105,7 @@ export async function reserveResearch(identity: string): Promise<BudgetLease> {
     });
   } catch (error) {
     if (error instanceof ResearchLimitError) throw error;
-    throw new ResearchUnavailableError(
-      "Research request accounting is unavailable; no model request was made."
-    );
+    throw new ResearchUnavailableError("accounting");
   }
 }
 

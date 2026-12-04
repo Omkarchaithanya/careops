@@ -73,3 +73,92 @@ Repository auditing found no credential-shape matches or injected-secret values 
 No browser acceptance, screenshot inspection, authenticated user save/refresh exercise, actual legacy database import, paid model completion or live model benchmark was run for this increment. No seed, care activation, worker, external operational connector, email setup, outbound notification, first-user promotion or owner grant was performed. The controlled migration above is the only schema application; it was not a destructive reset.
 
 Manus publication remains off (`publishing.auto_publish:false`, rechecked in managed configuration). No publish operation was requested. GitHub repository visibility is a separate boundary: the owner explicitly authorized public-source storage and this hardening push, without authorizing Manus publication. No repository visibility mutation was performed. Use Manus Preview to inspect the implementation; saving source is not Manus publication.
+
+## Follow-up — 4 December 2026
+
+This section records new work against accepted baseline `c9ad5672a8a51ae45a762b9a9102f419b8f17362`. The 3 December sections above remain historical evidence and were not rewritten as new checks. The six requested follow-up outcomes are **partially complete**, not full browser/owner acceptance. Hosting, OAuth, UI design and operational activation were not changed.
+
+### Owner secret: cancelled, not set
+
+A read-only prerequisite check again found exactly one existing positive-ID non-Cron ordinary user and zero administrators. The protected Manus input for `OWNER_OPEN_ID` was opened, then cancelled by the user. It was not reopened. Subsequent managed configuration reads show no user-secret declaration or stored value; the runtime presence check is false. No identifier/value was printed or copied into source, documentation or a replacement environment file. No first-visitor promotion, role update or fabricated session was used.
+
+Paid web search therefore remains fail-closed. Live proof of owner `canSpend:true`, another user's `canSpend:false`, and an ungranted user's successful direct-source browser request was **not run**. Automated permission tests still cover those boundaries; they are not a live owner-grant demonstration. No paid completion was made on 4 December.
+
+### New commands actually run
+
+| Command / check | Actual result |
+| --- | --- |
+| `pnpm check` | PASS after the final source-error fix, TypeScript `tsc --noEmit` |
+| `pnpm test` | PASS, **197 passed / 1 skipped**, 28 files; the managed mutation test is opt-in and skipped in this ordinary run |
+| `pnpm build` | PASS, Vite frontend and esbuild server |
+| `pnpm verify:http` | PASS against the existing Manus-managed process; dependency readiness, actual paused care procedure, anonymous research/planning/access denials and route manifest |
+| `pnpm test:mysql-planning -- --reporter=dot` | PASS separately, 3 tests: 2 non-mutating safety-helper tests plus 1 actual managed-MySQL integration test |
+| `CAREOPS_MANAGED_DB_TEST=0 pnpm exec vitest run server/planning/managed-db.test.ts --reporter=dot` | PASS, 2 helpers passed and the single managed mutation test skipped |
+| `pnpm exec vitest run server/research/source-errors.test.ts server/research/service.test.ts server/research/admission.test.ts server/planning/managed-db.test.ts` | PASS after the review fix, 32 passed / 1 opt-in managed test skipped |
+| `git diff --check` | PASS |
+
+The final full check/test/build/HTTP sequence completed at about 15:01 IST. Logs are retained outside Git in `/tmp/careops-dec04-{check,test,build,http}.txt`. The separate successful actual-MySQL receipt is `/tmp/careops-dec04-managed-mysql.txt`. The unchanged non-fatal build warnings are the non-module runtime config script and approximately 510.40 kB frontend chunk. No redesign or broad dependency changes were made to remove them.
+
+### Actual managed-MySQL planning result and its limits
+
+The initial opt-in attempt timed out at its initial user read before mutation; it did not establish database unavailability. Subsequent read-only probes succeeded both through the application's own fresh pool and through runtime readiness. The corrected integration harness uses an integration-only 90-second test deadline rather than Vitest's default five seconds, semantic deep equality rather than JSON key-order equality, and the actual mysql2/Drizzle tuple-or-header deletion count. Two ordinary helper regressions cover those serialization/result-shape guards. Application connection pooling, idle cleanup and read-only retry behavior are unchanged; the new `closeDatabase()` helper releases this finite test's pool.
+
+The successful actual integration took about 7.53 seconds and recorded:
+
+```text
+ordinaryUsers=1 initialPlanningRows=0 createdItems=1 createdRevision=1
+staleRejected=1 storedResultUnchanged=1 cleanupRows=1 finalPlanningRows=0
+scope-only-isolation; limitation=no-second-unused-real-user
+```
+
+It uses the existing planning store, creates one explicitly authorized temporary non-sensitive test task under the existing empty account aggregate, rereads it from managed MySQL, rejects a revision-zero stale command, verifies the stored result is unchanged, checks that a different unused positive owner scope reads an empty aggregate, and deletes its own row. Cleanup locks and verifies the exact expected revision and complete single-item contents before deleting, requires exactly one affected row, and rereads the final empty result. It never creates a user or writes another scope. Existing mocked store tests were retained unchanged.
+
+**This is store-level owner-scope isolation, not a second authenticated-user/browser isolation proof.** There is only one ordinary user; no second user was invented. A separate read-only final inspection found ordinary users 1, administrators 0, planning rows 0, research receipts 0 and operational care tables 0. No test task remains.
+
+The test is also **not a concurrent-writer stress test**. Its precondition requires the selected account to have no existing planning row, but the whole create/read/cleanup sequence is not held under one application-wide lock. Do not run it while that account is being used. If another actor changes the row, guarded cleanup refuses to delete changed data and the test fails rather than erasing another actor's work. The successful isolated run does not prove race-free cleanup under concurrent account use.
+
+### Real Preview browser actions actually performed
+
+The real Sandbox browser opened existing CareOps Preview. It was logged out. A same-origin browser request recorded this sanitized health result at `2026-12-04T09:20:05.627Z`:
+
+```json
+{
+  "status": "ok",
+  "mode": "live-public-research",
+  "operationsEnabled": false,
+  "database": {
+    "status": "ready",
+    "message": "Database reachable; research accounting table available."
+  },
+  "search": {
+    "status": "ready",
+    "message": "Native web-search capability advertised. Credits and source availability are not benchmarked."
+  }
+}
+```
+
+The browser observed health HTTP **200**, `auth.me` with no authenticated user, anonymous `research.answer` POST HTTP **401**, and actual `care.bootstrap` HTTP **403**. Clicking the existing **Sign in with Manus** button reached the genuine Manus OAuth login screen; there was no active account session to complete sign-in automatically. No credentials, tokens or user identifiers were extracted. The browser was returned to CareOps in its real anonymous state.
+
+**Not run:** signed-in public-HTTPS source inspection, browser task creation, refresh persistence, logout/private-task/export hiding, or a signed-in paid question. The automated cache/logout regressions and the actual store test above are not substitutes for these browser steps. No screen-reader or mobile-device audit was run.
+
+The final non-destructive HTTP script separately passed health 200 with DB/catalog ready and operations false, care 403 with its paused message, anonymous raw and metadata-emulated research 401, anonymous planning read/import 401, anonymous access with no spend grant/token, and six actual routes as JSON. Research attempt totals were unchanged, so these checks did not admit a research attempt or call a model.
+
+### Genuine planning JSON: available, not imported
+
+The genuine preserved `careops-work.json` is still available outside the repository, **2,559 bytes**. It was **not imported**. The owner-secret input was cancelled and a real authenticated owner session was not established; ownership was not guessed from the existence of one ordinary database user. No direct database import, substitute JSON, synthetic user or invented legacy task was used. Its historical dry-validation remains the separate 3 December result above, not a 4 December UI-import claim.
+
+### Documentation, safe errors and independent review
+
+Current governance and the compatibility-named `prompts/public-source-extract-v1.md` now identify runtime `public-source-extract-v2` and current multi-industry scope. Governance distinguishes memory-only UI research history from durable verified receipts and planning snapshots, and states actual authentication and 20/app/day, 4/principal/hour, 2-concurrent caps. The dated `IMPLEMENTATION_REVIEW.md` correction describes database plus catalog readiness without replacing the historical 61-test evidence.
+
+Limits, missing explicit spend permission, blocked direct sources, provider outage, accounting failure and unknown failures have distinct controlled response categories/messages. Daily/hourly/concurrent limits remain separate and failed admitted attempts still count. Arbitrary exception messages, provider bodies and stacks are not copied into public research errors. Candidate rejection reasons use an explicit safe allowlist.
+
+An independent read-only review found that the initial new source-blocked type was only thrown by mocks, not the real service. This was fixed: direct-source retrieval/validation failures with no usable evidence now reach the typed blocked-source mapping. Accessible sources with no matching passage still return an honest no-answer result; partial verified evidence and web-search no-answer behavior remain. Nine new router-through-real-service regressions mock only external boundaries and cover access denial, private-address retrieval denial, unsupported format, timeout, unknown secret-sentinel failure, actual private-URL input validation, no-match results, partial evidence and service-level provider rejection. These are deterministic tests, not live network/browser acceptance. The final full suite includes them.
+
+The review also identified the second-account and concurrent-writer limits of the managed test; those limits remain explicitly open above. No independent approval of a complete signed-in acceptance pass is claimed.
+
+### Source safety and checkpoint boundary
+
+A final source-candidate scan found no injected secret values in 266 tracked/untracked non-ignored files. Final whitespace/diff checks also passed. Future `.env`, `.env.*` and `*.env` files remain ignored. No extra secret-bearing environment file was created. No database migration, db:push, seed, care activation, worker, second login, team tenancy, reviewer role, SLA calendar or alternate hosting was introduced in this follow-up.
+
+Managed configuration was rechecked: `publishing.auto_publish:false`, no configured owner secret, existing canonical `Omkarchaithanya/careops` source storage. The public repository remains owner-authorized source storage only; visibility was not changed. This report and updated TODO travel with the source-only checkpoint after the passing commands. Version history identifies the accepted SHA. No Manus publication action was taken.

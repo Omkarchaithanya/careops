@@ -10,6 +10,7 @@
     "check": "tsc --noEmit",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:mysql-planning": "CAREOPS_MANAGED_DB_TEST=1 vitest run server/planning/managed-db.test.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "dev:static": "vite --host 0.0.0.0 --port ${PORT:-3000} --strictPort",
     "build:static": "vite build",

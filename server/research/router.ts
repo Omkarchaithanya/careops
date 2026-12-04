@@ -3,7 +3,10 @@ import { z } from "zod";
 import { INDUSTRY_IDS } from "@shared/industries";
 import { hasObviousAccountIdentifier } from "@shared/input-boundaries";
 import { publicProcedure, router } from "../_core/trpc";
-import { requireBrowserMutation, requireSpendPermission } from "../_core/browserGuard";
+import {
+  requireBrowserMutation,
+  requireSpendPermission,
+} from "../_core/browserGuard";
 import { saveResearchReceipt } from "../planning/store";
 import { answerResearch } from "./service";
 import {
@@ -12,7 +15,42 @@ import {
   ResearchLimitError,
   ResearchUnavailableError,
 } from "./budget";
+import {
+  ResearchProviderError,
+  ResearchSourceBlockedError,
+  SAFE_RESEARCH_MESSAGES,
+} from "./errors";
 import { validatePublicUrl } from "./source";
+
+function mapResearchFailure(error: unknown): TRPCError {
+  if (error instanceof ResearchLimitError) {
+    const message = SAFE_RESEARCH_MESSAGES.limits[error.kind];
+    return new TRPCError({ code: "TOO_MANY_REQUESTS", message });
+  }
+  if (error instanceof ResearchSourceBlockedError)
+    return new TRPCError({
+      code: "BAD_REQUEST",
+      message: SAFE_RESEARCH_MESSAGES.source,
+    });
+  if (error instanceof ResearchProviderError)
+    return new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: SAFE_RESEARCH_MESSAGES.provider,
+    });
+  if (error instanceof ResearchUnavailableError) {
+    return new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message:
+        error.kind === "accounting"
+          ? SAFE_RESEARCH_MESSAGES.accounting
+          : SAFE_RESEARCH_MESSAGES.provider,
+    });
+  }
+  return new TRPCError({
+    code: "SERVICE_UNAVAILABLE",
+    message: SAFE_RESEARCH_MESSAGES.fallback,
+  });
+}
 
 export const researchInputSchema = z
   .object({
@@ -58,7 +96,7 @@ export const researchInputSchema = z
             } catch {
               ctx.addIssue({
                 code: "custom",
-                message: "Only actual public HTTPS source pages are supported",
+                message: SAFE_RESEARCH_MESSAGES.source,
               });
             }
           })
@@ -84,21 +122,7 @@ export const researchRouter = router({
           await saveResearchReceipt(ctx.user!.id, answer);
         return answer;
       } catch (error) {
-        if (error instanceof ResearchLimitError)
-          throw new TRPCError({
-            code: "TOO_MANY_REQUESTS",
-            message: error.message,
-          });
-        if (error instanceof ResearchUnavailableError)
-          throw new TRPCError({
-            code: "SERVICE_UNAVAILABLE",
-            message: error.message,
-          });
-        throw new TRPCError({
-          code: "SERVICE_UNAVAILABLE",
-          message:
-            "Live-source verification is unavailable. No answer was invented. Retry or use an accessible public source URL.",
-        });
+        throw mapResearchFailure(error);
       } finally {
         if (lease) await releaseResearch(lease);
       }

@@ -68,6 +68,14 @@ export async function getDb() {
   return _db;
 }
 
+/** Close the lazily-created pool so finite database checks can exit cleanly. */
+export async function closeDatabase(): Promise<void> {
+  const pool = _pool;
+  _pool = null;
+  _db = null;
+  if (pool) await pool.end();
+}
+
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) {
     throw new Error("User openId is required for upsert");

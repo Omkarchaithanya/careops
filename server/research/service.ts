@@ -19,7 +19,7 @@ import {
   verifyQuotation,
   type SourcePage,
 } from "./source";
-import { ResearchUnavailableError } from "./budget";
+import { ResearchProviderError, ResearchSourceBlockedError } from "./errors";
 
 import { ensureSearchCapability } from "./readiness";
 
@@ -45,10 +45,36 @@ export async function searchCandidates(
         typeof result.model === "string" && result.model ? result.model : null,
     };
   } catch {
-    throw new ResearchUnavailableError(
-      "Live search did not return usable source evidence. The provider may be unavailable or its AI allowance exhausted. No remembered or invented answer was substituted."
-    );
+    throw new ResearchProviderError();
   }
+}
+
+const SAFE_SOURCE_REASONS = new Set([
+  "Source URL is too long",
+  "Invalid source URL",
+  "Only public HTTPS pages without credentials are supported",
+  "Nonpublic and placeholder source domains are not allowed",
+  "Private or reserved source addresses are not allowed",
+  "This source format is not supported; public HTML or plain text is required",
+  "Source page is too complex to safely extract",
+  "Readable source text is unavailable",
+  "Source retrieval timed out",
+  "Source DNS lookup timed out",
+  "Source DNS resolves to a private or reserved address",
+  "Source website did not permit retrieval",
+  "Unsupported source format; PDF/protected sources cannot be verified",
+  "Compressed source response is unsupported",
+  "Source page exceeds the safe size limit",
+  "Source response could not be read",
+  "Source redirect limit exceeded",
+  "Source connection failed",
+  "Source could not be verified",
+]);
+
+function safeSourceRejectionReason(error: unknown): string {
+  if (error instanceof Error && SAFE_SOURCE_REASONS.has(error.message))
+    return error.message;
+  return "Source could not be verified";
 }
 
 export function evidenceWarnings(evidence: VerifiedEvidence[]): string[] {
@@ -105,6 +131,7 @@ export async function assembleEvidence(
       candidates.map(candidate => [candidate.url, candidate])
     ).values(),
   ].slice(0, 4);
+  let sourceFailures = 0;
   // Two bounded retrievals at a time; no tool output is trusted as evidence.
   for (let index = 0; index < unique.length; index += 2) {
     const entries = await Promise.all(
@@ -129,13 +156,12 @@ export async function assembleEvidence(
             };
           return { evidence };
         } catch (error) {
-          const reason =
-            error instanceof Error
-              ? error.message
-              : "Source could not be verified";
-          // Source retrieval errors contain no credentials or page bodies.
+          sourceFailures += 1;
           return {
-            rejected: { url: candidate.url, reason: reason.slice(0, 250) },
+            rejected: {
+              url: candidate.url,
+              reason: safeSourceRejectionReason(error),
+            },
           };
         }
       })
@@ -153,6 +179,10 @@ export async function assembleEvidence(
       if (entry.rejected) result.rejectedSources.push(entry.rejected);
     }
   }
+  // A direct request with no usable source is different from a provider outage.
+  // Keep partial verified evidence and ordinary no-match results unchanged.
+  if (mode === "direct-source" && !result.evidence.length && sourceFailures > 0)
+    throw new ResearchSourceBlockedError("access");
   result.warnings = evidenceWarnings(result.evidence);
   if (result.rejectedSources.length)
     result.warnings.push(
