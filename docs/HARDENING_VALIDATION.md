@@ -162,3 +162,13 @@ The review also identified the second-account and concurrent-writer limits of th
 A final source-candidate scan found no injected secret values in 266 tracked/untracked non-ignored files. Final whitespace/diff checks also passed. Future `.env`, `.env.*` and `*.env` files remain ignored. No extra secret-bearing environment file was created. No database migration, db:push, seed, care activation, worker, second login, team tenancy, reviewer role, SLA calendar or alternate hosting was introduced in this follow-up.
 
 Managed configuration was rechecked: `publishing.auto_publish:false`, no configured owner secret, existing canonical `Omkarchaithanya/careops` source storage. The public repository remains owner-authorized source storage only; visibility was not changed. This report and updated TODO travel with the source-only checkpoint after the passing commands. Version history identifies the accepted SHA. No Manus publication action was taken.
+
+## Proof-only follow-up — 4 December 2026, 15:07–15:10 IST
+
+Against checkpoint `dc5c7ff`, the following actions were actually completed:
+
+- Opened CareOps Preview in the available Sandbox browser and queried `auth.access`: HTTP 200, `signedIn:false`, `canSpend:false`. At inspection, managed secret metadata had no owner-secret declaration and a fresh process reported its presence as false; no value or identifier was printed.
+- Opened the existing Manus sign-in flow. The user declined continuation, so no authenticated owner, signed-in browser workflow or JSON-import result is claimed.
+- Confirmed the preserved `careops-work.json` exists and is 2,559 bytes. It was left untouched and was not imported.
+- Reran `pnpm check` — PASS; `pnpm test` — PASS, 197 passed / 1 opt-in managed test skipped across 28 files; `pnpm build` — PASS. Logs are `/tmp/careops-owner-proof-{check,test,build}.txt`, outside Git. Existing build warnings remain unchanged.
+- Rechecked `publishing.auto_publish:false`. No application code, scope, users, roles, care operations, seeds or publication were changed, and no paid completion was made. This follow-up commits only this evidence note.
